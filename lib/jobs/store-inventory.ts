@@ -179,6 +179,7 @@ export async function runStoreInventoryJob(
     let consecutiveFailures = 0;
     let attempted = 0;
     const errors: string[] = [];
+    const duplicates: string[] = [];
     const started = Date.now();
 
     const watchedSet = new Set(watched);
@@ -203,7 +204,21 @@ export async function runStoreInventoryJob(
       }
       if (!failing.has(csc)) consecutiveFailures = 0;
       const ms = Date.now() - t0;
-      const outcome = await persistDetail(detail);
+      if (detail.duplicateStoreIds.length > 0) duplicates.push(`${csc}: ${detail.duplicateStoreIds.join(",")}`);
+      // One page we can't save must not end the run (2026-12-11: a duplicate
+      // store row threw at the end of a 48-minute pass and lost its success).
+      // Treated like a failed fetch: logged, backed off, last good check kept.
+      // Not counted toward the DABS-down breaker; that's for fetches.
+      let outcome: CheckOutcome;
+      try {
+        outcome = await persistDetail(detail);
+      } catch (err) {
+        const message = `save failed: ${err instanceof Error ? err.message : String(err)}`;
+        errors.push(`${csc}: ${message}`);
+        await logStoreCheck(csc, source, ms, { ok: false, error: message });
+        await recordStoreFailure(csc);
+        continue;
+      }
       await logStoreCheck(csc, source, ms, { ok: true, outcome });
       scraped++;
       storeRows += detail.stores.length;
@@ -221,6 +236,8 @@ export async function runStoreInventoryJob(
       rotation_targets: rotation.length,
       store_rows: storeRows,
       failed: errors.length,
+      // Pages that listed a store twice (collapsed by dedupeStores): csc: store ids.
+      duplicate_store_pages: duplicates.slice(0, 20),
       known_failing_targets: knownFailing.length,
       errors: errors.slice(0, 20),
     };

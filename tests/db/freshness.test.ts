@@ -28,6 +28,7 @@ const detail = (sku: string, qty: number): ProductDetail => ({
   onOrderQty: null,
   price: null,
   description: null,
+  duplicateStoreIds: [],
   stores: qty > 0 ? [{ storeId: STORE, storeName: "STORE 99991 TEST", address: null, city: "Testville", phone: null, qty, lat: null, lng: null }] : [],
 });
 
