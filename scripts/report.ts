@@ -461,6 +461,55 @@ async function main() {
              (select count(distinct u.visitor_id)::int from u join watchlist w on w.user_id = u.user_id and w.created_at >= u.at) as watched`);
     return sql.end();
   }
+  if (process.argv[2] === "alerts") {
+    // Are watchlist and drop-alert emails going out? Counts only, no addresses.
+    const show = (t: string, rows: unknown) => console.log(`\n## ${t}\n${JSON.stringify(rows, null, 0).replace(/},{/g, "},\n{")}`);
+    show("alert emails sent by day, last 30 days (one row = deliveries recorded in alert_deliveries; skipped bad addresses count too)", await sql`
+      select (d.sent_at at time zone 'America/Denver')::date::text as day,
+             count(*) filter (where e.event_type <> 'allocated_drop')::int as watch_deliveries,
+             count(distinct d.user_id) filter (where e.event_type <> 'allocated_drop')::int as watch_users,
+             count(*) filter (where e.event_type = 'allocated_drop')::int as drop_deliveries,
+             count(distinct d.user_id) filter (where e.event_type = 'allocated_drop')::int as drop_users
+      from alert_deliveries d join inventory_events e on e.id = d.event_id
+      where d.sent_at > now() - interval '30 days' group by 1 order by 1`);
+    show("alert emails sent by event type, last 30 days", await sql`
+      select e.event_type, count(*)::int as deliveries, count(distinct d.user_id)::int as users
+      from alert_deliveries d join inventory_events e on e.id = d.event_id
+      where d.sent_at > now() - interval '30 days' group by 1 order by 2 desc`);
+    // The digest's first filter (watched bottle; store restocks only for the
+    // watcher's own stores), without its "superseded" checks, so sent can be
+    // lower than eligible when a restock sold out again before the next run.
+    show("watchlist events by day, last 14 days: events, ones a watcher could get, ones delivered", await sql`
+      with e as (
+        select e.id, e.created_at, e.event_type,
+               exists (
+                 select 1 from watchlist w
+                 where w.csc = e.csc and e.created_at >= w.created_at
+                   and (e.event_type <> 'store_restock' or exists (
+                     select 1 from user_stores us
+                     where us.user_id = w.user_id and us.store_id = (e.detail->>'store_id')::int))
+               ) as eligible,
+               exists (select 1 from alert_deliveries d where d.event_id = e.id) as delivered
+        from inventory_events e
+        where e.created_at > now() - interval '14 days' and e.event_type <> 'allocated_drop'
+      )
+      select (created_at at time zone 'America/Denver')::date::text as day,
+             count(*)::int as events,
+             count(*) filter (where eligible)::int as eligible,
+             count(*) filter (where delivered)::int as delivered
+      from e group by 1 order by 1`);
+    show("digest runs by day, last 14 days (sent = emails, not events)", await sql`
+      select (started_at at time zone 'America/Denver')::date::text as day,
+             count(*)::int as runs, count(*) filter (where ok)::int as ok,
+             count(*) filter (where ok is false)::int as failed,
+             coalesce(sum((detail->>'matched_events')::int), 0)::int as matched_events,
+             coalesce(sum((detail->>'digests_sent')::int), 0)::int as digests_sent,
+             coalesce(sum((detail->>'drop_alerts_sent')::int), 0)::int as drop_alerts_sent,
+             coalesce(sum((detail->>'failed')::int), 0)::int as send_failures
+      from scrape_runs where job = 'digest' and started_at > now() - interval '14 days'
+      group by 1 order by 1`);
+    return sql.end();
+  }
   if (process.argv[2] === "rarity") return (await import("./rarity-report")).rarityReport(sql);
   if (process.argv[2] === "taste") return (await import("./taste-report")).tasteReport(sql);
   if (process.argv[2] === "searchlog") return (await import("./taste-report")).searchLog(sql);
