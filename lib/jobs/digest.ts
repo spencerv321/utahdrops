@@ -2,6 +2,7 @@ import { sql } from "@/lib/db";
 import { escapeHtml, PermanentEmailError, sendEmail } from "@/lib/email";
 import { SITE_NAME, SITE_URL, STATUS_LABELS } from "@/lib/config";
 import { withRun } from "./run";
+import { postalAddress } from "@/lib/alert-optin";
 
 interface MatchRow {
   user_id: string;
@@ -240,7 +241,7 @@ function digestHtml(rows: MatchRow[]): string {
       <p style="color:#777;font-size:12px">From public Utah DABS pages: statewide counts update about 3 times a day,
       store-by-store counts for watched bottles usually every 4 to 6 hours. Stock can sell out between checks; call the
       store before you drive. Not affiliated with Utah DABS.
-      <a href="${SITE_URL}/watchlist?${UTM}">Manage alerts</a></p>
+      <a href="${SITE_URL}/watchlist?${UTM}">Manage alerts</a>${footerAddress()}</p>
     </div>`;
 }
 
@@ -253,6 +254,12 @@ function day(date: Date | string): string {
   return new Date(date).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: MT });
 }
 
+/** The sender's postal address on its own line, when EMAIL_POSTAL_ADDRESS is set. */
+function footerAddress(): string {
+  const address = postalAddress();
+  return address ? `<br/>${escapeHtml(SITE_NAME)}, ${escapeHtml(address)}` : "";
+}
+
 function dropHtml(products: string[]): string {
   const items = products.slice(0, 50).map((p) => `<li>${escapeHtml(p)}</li>`).join("");
   return `
@@ -261,6 +268,6 @@ function dropHtml(products: string[]): string {
       <ul>${items}</ul>
       <p><a href="${SITE_URL}/drops?${UTM}">See stores and quantities →</a></p>
       <p style="color:#777;font-size:12px">Posted quantities are beginning quantities, not live counts.
-      Not affiliated with Utah DABS. <a href="${SITE_URL}/watchlist?${UTM}">Manage alerts</a></p>
+      Not affiliated with Utah DABS. <a href="${SITE_URL}/watchlist?${UTM}">Manage alerts</a>${footerAddress()}</p>
     </div>`;
 }

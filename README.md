@@ -46,6 +46,8 @@ rarely changing queries are cached with `cachedQuery` (`lib/cached-query.ts`).
 | `CRON_SECRET` | `/api/cron/[job]` | Bearer token for the HTTP-triggered jobs. |
 | `ANTHROPIC_API_KEY` | NL search | Without it, NL search falls back to keyword search. |
 | `RESEND_API_KEY`, `ALERT_FROM_EMAIL` | digest | Without a key, emails are logged (dry run). |
+| `EMAIL_POSTAL_ADDRESS` | digest | Optional. Mailing address printed in alert email footers (e.g. a PO box). |
+| `ALERT_OPTIN_SECRET` | `/alerts/confirm` | Optional. Signs one-step alert signup links; falls back to `CRON_SECRET`. |
 | `DABS_CONTACT_EMAIL` | scrapers | Put in the User-Agent. Set it everywhere jobs run. |
 | `STORE_SCRAPE_BUDGET` | store-inventory | SKUs per run. |
 | `ADMIN_EMAILS` | `/admin` | Comma-separated emails allowed into the admin dashboard (sign in with the normal magic link). Unset = nobody. |
