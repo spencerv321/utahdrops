@@ -114,13 +114,19 @@ export async function logStoreCheck(
   }
 }
 
-/** A failed detail fetch: note the attempt and back off; the last good check stays as it was. */
+/**
+ * A failed detail fetch: note the attempt and back off (6h, 12h, 24h, 48h,
+ * then 72h); the last good check stays as it was. The exponent is capped:
+ * least() evaluates both sides, and 3h * 2^30 overflows Postgres's interval,
+ * so an SKU that has failed 29 times in a row (an always-500 page, ~3 months
+ * at 72h) used to throw "interval out of range" and end every run.
+ */
 export async function recordStoreFailure(csc: string) {
   await sql`
     update products set
       last_store_scrape = now(),
       store_check_failures = store_check_failures + 1,
-      store_retry_at = now() + least(interval '3 hours' * power(2, store_check_failures + 1), interval '72 hours')
+      store_retry_at = now() + least(interval '3 hours' * power(2, least(store_check_failures, 5) + 1), interval '72 hours')
     where csc = ${csc}`;
 }
 
