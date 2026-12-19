@@ -228,7 +228,7 @@ function Heading() {
     <h2 id="taste-title" className="flex items-center gap-2 text-[15px] font-medium">
       <Sparkles className="size-4 text-primary" aria-hidden />
       Wine picks for what you described
-      <span className="rounded-sm bg-raised px-1.5 py-0.5 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+      <span className="rounded-sm bg-raised px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
         Beta
       </span>
     </h2>
@@ -309,7 +309,7 @@ function Card({
             <span className="text-subtle-foreground"> · DABS {whenLabel(r.statewide.asOf)}</span>
           </span>
         )}
-        {tier ? <span className={cn("rounded-sm px-2 py-0.5 text-[11px] font-semibold tracking-[0.08em] uppercase", tier.className)}>{tier.name}</span> : null}
+        {tier ? <span className={cn("rounded-sm px-1.5 py-0.5 text-xs font-medium", tier.className)}>{tier.name}</span> : null}
       </p>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <TasteLink href={`/product/${r.csc}`} csc={r.csc} rank={rank} mode={mode} className="inline-flex min-h-10 items-center gap-0.5 text-sm font-medium underline decoration-primary underline-offset-4">

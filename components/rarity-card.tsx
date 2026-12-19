@@ -6,9 +6,9 @@ const MT = "America/Denver";
 
 export const TIERS: Record<RarityTier, { name: string; className: string }> = {
   everyday: { name: "Everyday", className: "bg-raised text-muted-foreground ring-1 ring-border" },
-  uncommon: { name: "Uncommon", className: "bg-success-soft text-success" },
-  scarce: { name: "Scarce", className: "bg-clearance-soft text-clearance" },
-  rare: { name: "Rare", className: "bg-fresh-soft text-fresh" },
+  uncommon: { name: "Uncommon", className: "bg-raised text-foreground ring-1 ring-input" },
+  scarce: { name: "Scarce", className: "bg-fresh-soft text-fresh" },
+  rare: { name: "Rare", className: "bg-fresh-soft text-primary ring-1 ring-primary" },
   unicorn: { name: "Unicorn", className: "bg-brand text-brand-foreground ring-1 ring-primary" },
 };
 
@@ -20,7 +20,7 @@ function day(d: Date | string): string {
 export function RarityBadge({ tier, className }: { tier: RarityTier; className?: string }) {
   const t = TIERS[tier];
   return (
-    <span className={cn("rounded-sm px-1.5 py-0.5 text-[11px] font-semibold tracking-[0.08em] uppercase", t.className, className)}>
+    <span className={cn("rounded-sm px-1.5 py-0.5 text-xs font-medium", t.className, className)}>
       {t.name}
     </span>
   );
@@ -37,7 +37,7 @@ export function RarityCard({ csc, rarity }: { csc: string; rarity: ProductRarity
     <section aria-labelledby="rarity-title" className="space-y-3 rounded-lg border p-4 sm:p-5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {tier ? (
-          <span className={cn("rounded-sm px-2.5 py-1 text-[13px] font-semibold tracking-[0.08em] uppercase", tier.className)}>
+          <span className={cn("rounded-sm px-2.5 py-1 text-sm font-medium", tier.className)}>
             {tier.name}
           </span>
         ) : null}

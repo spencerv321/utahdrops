@@ -85,7 +85,8 @@ export function DiscoverRow({
       <div className="min-w-0 flex-1 space-y-1.5">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
           {item.tier ? <RarityBadge tier={item.tier} /> : null}
-          <span className="kicker text-primary">{VIEW_KICKER[view]}</span>
+          {/* The full page already says which list this is; the home row mixes lists. */}
+          {compact ? <span className="kicker text-muted-foreground">{VIEW_KICKER[view]}</span> : null}
         </p>
         <div className="flex items-baseline justify-between gap-3">
           <DiscoverLink
@@ -110,7 +111,7 @@ export function DiscoverRow({
               href={hasStores ? `/product/${item.csc}#where-title` : `/product/${item.csc}`}
               csc={item.csc}
               source={source}
-              className="inline-flex h-11 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="inline-flex h-11 items-center rounded-md border border-input px-4 text-sm font-medium transition-colors hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               {hasStores ? "See stores" : "View bottle"}
             </DiscoverLink>
