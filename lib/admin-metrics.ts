@@ -403,7 +403,7 @@ export async function getDiscovery(range: RangeKey) {
              count(*) filter (where kind = 'watch_click') as watch_clicks,
              count(*) filter (where kind = 'watch_request') as email_requests,
              count(*) filter (where kind = 'watch_added') as confirmed
-      from discover_events where created_at >= ${start} and view is not null and surface not in ('share', 'holiday')
+      from discover_events where created_at >= ${start} and view is not null and surface not in ('share', 'holiday', 'pro')
       group by 1, 2`.catch(() => []),
     sql`
       select count(*) filter (where kind = 'useful_yes') as yes, count(*) filter (where kind = 'useful_no') as no
@@ -719,3 +719,82 @@ export async function getYearInBottles(range: RangeKey) {
 }
 
 export type YearInBottlesStats = Awaited<ReturnType<typeof getYearInBottles>>;
+
+/**
+ * Pro fake door (/pro, lib/pro.ts): a priced tier that isn't built. Visits
+ * from page_events; entry-link clicks, price taps and saves from
+ * discover_events surface "pro" (view = where they came from: home,
+ * watchlist, stores, product, direct); saves and the features picked from
+ * pro_interest (test/admin rows left out). The home line shows on every home
+ * page visit (low on the page), so home visitors are its audience. Visitor
+ * ids, so one person on two devices counts twice.
+ */
+export async function getPro(range: RangeKey) {
+  const days = RANGES[range].days;
+  const start = sql`((date_trunc('day', now() at time zone ${TZ}) - make_interval(days => ${days - 1})) at time zone ${TZ})`;
+  const who = sql`coalesce(visitor_id, user_id::text)`;
+  const [[v = {} as Record<string, unknown>], bySource, features, daily] = await Promise.all([
+    sql`
+      with p as (select * from page_events where created_at >= ${start} and path = '/pro'),
+      ev as (select * from discover_events where created_at >= ${start} and surface = 'pro'),
+      home as (select * from page_events where created_at >= ${start} and path = '/'),
+      saved as (select * from pro_interest where created_at >= ${start} and not is_test)
+      select
+        (select count(distinct visitor_id) from p) as visitors,
+        (select count(*) from p) as views,
+        (select count(distinct visitor_id) from home where user_id is null) as home_out,
+        (select count(distinct visitor_id) from home where user_id is not null) as home_in,
+        (select count(distinct ${who}) from ev where kind = 'click' and view = 'home' and user_id is null) as home_clickers_out,
+        (select count(distinct ${who}) from ev where kind = 'click' and view = 'home' and user_id is not null) as home_clickers_in,
+        (select count(distinct ${who}) from ev where kind = 'click') as clickers,
+        (select count(distinct ${who}) from ev where kind = 'pro_tap') as tappers,
+        (select count(*) from saved) as saved,
+        (select count(*) from saved where plan = 'yearly') as yearly,
+        (select count(*) from saved where plan = 'monthly') as monthly,
+        (select count(*) from saved where user_id is not null) as with_account,
+        (select count(*) from pro_interest where not is_test) as saved_all_time`.catch(() => [] as Record<string, unknown>[]),
+    sql`
+      select coalesce(d.source, s.source) as source,
+             coalesce(d.clickers, 0) as clickers, coalesce(d.tappers, 0) as tappers, coalesce(s.saved, 0) as saved
+      from (
+        select view as source,
+               count(distinct ${who}) filter (where kind = 'click') as clickers,
+               count(distinct ${who}) filter (where kind = 'pro_tap') as tappers
+        from discover_events where created_at >= ${start} and surface = 'pro' group by 1
+      ) d full join (
+        select source, count(*) as saved from pro_interest where created_at >= ${start} and not is_test group by 1
+      ) s using (source)`.catch(() => []),
+    sql`
+      select f as label, count(*) as value
+      from pro_interest, unnest(features) f where created_at >= ${start} and not is_test
+      group by 1 order by 2 desc`.catch(() => []),
+    sql`
+      select to_char(day, 'Dy Mon DD') as label, count(distinct visitor_id) as value, count(*)::text || ' views' as sub
+      from (select date_trunc('day', created_at at time zone ${TZ}) as day, visitor_id
+            from page_events where created_at >= ${start} and path = '/pro') d
+      group by day order by day desc limit 14`.catch(() => []),
+  ]);
+  const order = ["home", "watchlist", "stores", "product", "direct"];
+  return {
+    visitors: n(v?.visitors),
+    views: n(v?.views),
+    homeOut: n(v?.home_out),
+    homeIn: n(v?.home_in),
+    homeClickersOut: n(v?.home_clickers_out),
+    homeClickersIn: n(v?.home_clickers_in),
+    clickers: n(v?.clickers),
+    tappers: n(v?.tappers),
+    saved: n(v?.saved),
+    yearly: n(v?.yearly),
+    monthly: n(v?.monthly),
+    withAccount: n(v?.with_account),
+    savedAllTime: n(v?.saved_all_time),
+    bySource: bySource
+      .map((r) => ({ source: String(r.source), clickers: n(r.clickers), tappers: n(r.tappers), saved: n(r.saved) }))
+      .sort((a, b) => order.indexOf(a.source) - order.indexOf(b.source)),
+    features: rows(features),
+    daily: rows(daily),
+  };
+}
+
+export type Pro = Awaited<ReturnType<typeof getPro>>;

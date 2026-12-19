@@ -17,7 +17,8 @@ store-by-store several times a day; all scheduled workflows are enabled and gree
 - Homepage: one quiet text line ("Chasing allocated bourbon? See what Pro would
   add"), never a button. Signed out it sits under "Hunting one bottle?";
   signed in, under "Just happened". Source `pro:home`.
-- Results: `report.yml` → `pro` (page views, homepage click-through signed in/out,
+- Results: /admin → Pro test (visitors, home click-through signed in/out,
+  funnel by entry point, saves by plan, features picked). Also `report.yml` → `pro` (page views, homepage click-through signed in/out,
   funnel by source, price taps, saves, features picked). Saves go to `pro_interest`; never email that list
   without the owner's approval.
 - Why bourbon: the 2026-12-19 `pro` report showed ~8 accounts with 11+ watches
