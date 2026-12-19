@@ -582,6 +582,12 @@ async function main() {
              pg_size_pretty(pg_indexes_size(relid)) as indexes,
              pg_total_relation_size(relid)::bigint as bytes
       from pg_stat_user_tables order by pg_total_relation_size(relid) desc limit 15`);
+    show("largest indexes and how often they're used (scans since stats reset)", await sql`
+      select s.relname as table, s.indexrelname as index, pg_size_pretty(pg_relation_size(s.indexrelid)) as size,
+             s.idx_scan::bigint as scans, i.indisunique as is_unique
+      from pg_stat_user_indexes s join pg_index i on i.indexrelid = s.indexrelid
+      order by pg_relation_size(s.indexrelid) desc limit 15`);
+    show("stats reset", await sql`select stats_reset from pg_stat_database where datname = current_database()`);
     // History tables: rows added per month, oldest row, to project growth.
     const hist: [string, string][] = [
       ["inventory_snapshots", "scraped_at"], ["store_inventory", "scraped_at"], ["inventory_events", "created_at"],
