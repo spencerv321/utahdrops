@@ -39,7 +39,7 @@ export function HolidayRow({
       <div className="min-w-0 flex-1 space-y-1.5">
         {showGroup || note ? (
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
-            {showGroup ? <span className="kicker text-primary">{GROUPS.find((g) => g.key === item.group)?.label}</span> : null}
+            {showGroup ? <span className="kicker text-muted-foreground">{GROUPS.find((g) => g.key === item.group)?.label}</span> : null}
             {note ? <span className="text-subtle-foreground">{note}</span> : null}
           </p>
         ) : null}

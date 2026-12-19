@@ -276,7 +276,7 @@ function AnswerCard({
   const store = storeLabel(row.name, row.city);
   return (
     <div className="space-y-3 rounded-lg bg-card p-4">
-      <p className="kicker text-success">{label}</p>
+      <p className="kicker text-muted-foreground">{label}</p>
       <div className="flex items-baseline gap-3">
         <span className="font-display text-5xl leading-none text-success tabular-nums">{row.qty}</span>
         <div className="min-w-0">

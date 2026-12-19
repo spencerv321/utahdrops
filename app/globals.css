@@ -164,13 +164,12 @@
 }
 
 @layer components {
-  /* Small-caps style label used for eyebrows and section kickers. */
+  /* Eyebrow and section label: small, sentence case, normal tracking. */
   .kicker {
-    font-size: 0.75rem;
-    line-height: 1rem;
-    font-weight: 600;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+    font-weight: 500;
+    letter-spacing: 0.01em;
   }
   /*
    * Signature detail: the drop "ticket". A perforated line with half-circle
@@ -283,10 +282,8 @@
     color: var(--foreground);
   }
   .guide-prose :where(th) {
-    font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-size: 0.8125rem;
+    font-weight: 500;
     white-space: nowrap;
     color: var(--muted-foreground);
   }
