@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Sparkles } from "lucide-react";
 import { StatusBadge } from "@/components/status-badge";
-import { categoryLabel, checkedAgo, displayName, formatPrice, productTitle } from "@/lib/format";
+import { categoryLabel, checkedAgo, formatPrice, productTitle } from "@/lib/format";
 import type { NlResult } from "@/lib/nl/search";
 
 type State =
@@ -128,7 +128,7 @@ function Answer({ result }: { result: NlResult }) {
                   {group.products.map((p) => (
                     <li key={p.csc} className="flex items-baseline justify-between gap-2 text-sm">
                       <Link prefetch={false} href={`/product/${p.csc}`} className="font-medium hover:underline">
-                        {displayName(p.name)}
+                        {productTitle(p.name, null)}
                       </Link>
                       <span className="whitespace-nowrap text-muted-foreground tabular-nums">
                         {formatPrice(p.current_price)} · {p.qty_at_store}

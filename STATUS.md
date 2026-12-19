@@ -7,6 +7,21 @@ store-by-store several times a day; all scheduled workflows are enabled and gree
 `/api/health` is green. On Oct 9 the catalog guard rejected one partial DABS pass
 (386 in-stock products at 0), as designed; the next pass was normal.
 
+## Readable bottle names (2026-12-19)
+- Pages, share cards, Google titles and alert emails show bottle names with
+  clear DABS abbreviations spelled out ("Sngl Brrl" → "Single Barrel", "12yr" →
+  "12 Year", "Cab Sauv" → "Cabernet Sauvignon"). Display only: search, links
+  and the product page's "Name at DABS" line keep the raw name.
+- The list and its context rules live in `lib/bottle-names.ts`; it skips
+  anything ambiguous (VV, CHAMB, EST, SEL…). Add only abbreviations that mean
+  one thing across the whole catalog, with a case in `tests/bottle-names.test.ts`.
+
+## Database size (2026-12-19)
+- 794 MB on Dec 19; `store_inventory` history is half of it and grows ~130 MB a
+  month. `report.yml` → `dbsize` shows size, largest tables and indexes (with
+  use counts) and monthly growth. Dropped the unused 120 MB
+  `store_inventory_store` index (0 scans since May).
+
 ## Utah's Year in Bottles (PRs #77, #78)
 - `/year-in-bottles/2026`: a statewide year in review, Oct 2025 – Sep 2026, from
   DABS monthly sales only (no store or city data exists). Numbers are frozen in
