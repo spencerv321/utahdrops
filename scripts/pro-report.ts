@@ -137,6 +137,35 @@ export async function proReport(sql: Sql) {
            count(distinct coalesce(visitor_id, user_id::text)) filter (where kind = 'pro_tap')::int as tappers,
            count(*) filter (where kind = 'pro_submit')::int as saves
     from discover_events where surface = 'pro' group by 1 order by 1`);
+  // Homepage line (PR after #86): home views vs clicks on it, signed in and
+  // out apart, from the day the first Pro link went live.
+  show("Pro fake door: homepage line, home views vs clicks by day (page_events path '/', discover_events pro:home)", await sql`
+    with v as (
+      select (created_at at time zone 'America/Denver')::date as day,
+             count(distinct session_id) filter (where user_id is null)::int as out_sessions,
+             count(distinct session_id) filter (where user_id is not null)::int as in_sessions
+      from page_events where path = '/' and created_at >= '2026-12-19' group by 1
+    ), c as (
+      select (created_at at time zone 'America/Denver')::date as day,
+             count(*) filter (where user_id is null)::int as out_clicks,
+             count(*) filter (where user_id is not null)::int as in_clicks
+      from discover_events where surface = 'pro' and view = 'home' and kind = 'click' group by 1
+    )
+    select coalesce(v.day, c.day)::text as day,
+           coalesce(out_sessions, 0) as home_sessions_signed_out, coalesce(out_clicks, 0) as clicks_signed_out,
+           coalesce(in_sessions, 0) as home_sessions_signed_in, coalesce(in_clicks, 0) as clicks_signed_in
+    from v full join c using (day) order by 1`);
+  show("Pro fake door: funnel by source (entry click -> price tap -> saved; direct = no tracked entry link)", await sql`
+    select coalesce(d.source, p.source) as source,
+           coalesce(d.clickers, 0) as clickers, coalesce(d.tappers, 0) as tappers, coalesce(p.saved, 0) as saved
+    from (
+      select view as source,
+             count(distinct coalesce(visitor_id, user_id::text)) filter (where kind = 'click')::int as clickers,
+             count(distinct coalesce(visitor_id, user_id::text)) filter (where kind = 'pro_tap')::int as tappers
+      from discover_events where surface = 'pro' group by 1
+    ) d full join (
+      select source, count(*)::int as saved from pro_interest where not is_test group by 1
+    ) p using (source) order by 1`);
   show("Pro fake door: people who said they'd pay (pro_interest; test/admin rows apart)", await sql`
     select is_test, plan, count(*)::int as people,
            count(*) filter (where user_id is not null)::int as with_account,

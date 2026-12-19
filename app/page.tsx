@@ -18,6 +18,7 @@ import { SHORTCUTS, shortcutHref } from "@/lib/browse";
 import { getAllDiscover } from "@/lib/discover";
 import { mixPreview } from "@/lib/discover-rules";
 import { DiscoverPreview } from "@/components/discover-preview";
+import { ProLink } from "@/components/pro-link";
 import { WatchStatus } from "@/components/watch-status";
 import { watchSummary } from "@/lib/watch-summary";
 import { MAKERS, MAKERS_PATH } from "@/lib/makers";
@@ -228,6 +229,8 @@ export default async function HomePage({
             </div>
           </div>
           <HomeFeed events={feed} watched={watched} signedIn={!!user} area={area} nearby={nearby} />
+          {/* Pro fake door (lib/pro.ts): one quiet text line, never a button. Signed out, it sits in the aside instead. */}
+          {user ? <ProLink from="home" compact /> : null}
         </section>
 
         {!user ? (
@@ -241,6 +244,7 @@ export default async function HomePage({
               <Link prefetch={false} href="/login?next=/watchlist" className="inline-flex min-h-11 items-center gap-1 text-[15px] font-medium text-foreground underline decoration-primary underline-offset-4">
                 Start a watchlist, no password
               </Link>
+              <ProLink from="home" compact />
             </section>
           </aside>
         ) : null}
