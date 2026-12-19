@@ -9,6 +9,7 @@ import {
   getDashboard,
   getDiscovery,
   getHolidays,
+  getPro,
   getRatingsBeta,
   getSharing,
   getYearInBottles,
@@ -22,6 +23,7 @@ import { CURRENT_EDITION, getEdition } from "@/lib/year-in-bottles-cards";
 import { TrendChart } from "@/components/admin/trend-chart";
 import { AutoRefresh } from "@/components/admin/auto-refresh";
 import { cn } from "@/lib/utils";
+import { PRO, PRO_FEATURES } from "@/lib/pro";
 
 export const dynamic = "force-dynamic";
 
@@ -67,6 +69,15 @@ function delta(cur: number, prev: number, lowerIsBetter = false): Delta {
 }
 
 /** Row labels for the Holidays table (discover_events views on surface "holiday"). */
+const PRO_PLACE: Record<string, string> = {
+  home: "Home page line",
+  watchlist: "Watchlist card",
+  stores: "Store picker (at 3 stores)",
+  product: "Bourbon product pages",
+  direct: "No tracked link (typed, shared)",
+};
+const PRO_FEATURE_TITLE: Record<string, string> = Object.fromEntries(PRO_FEATURES.map((f) => [f.id, f.title]));
+
 const HOLIDAY_PLACE: Record<string, string> = {
   home: "Home card: bottle",
   guide: "Home card: guide link",
@@ -197,6 +208,7 @@ function HourStrip({ counts }: { counts: number[] }) {
 // ── page ─────────────────────────────────────────────────────────────
 
 const SECTIONS = [
+  ["pro", "Pro test"],
   ["year", "Year in Bottles"],
   ["holidays", "Holidays"],
   ["traffic", "Traffic"],
@@ -231,7 +243,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   }
 
   const range = parseRange((await searchParams).range);
-  const [d, a, rb, dv, sh, hol, yib] = await Promise.all([
+  const [d, a, rb, dv, sh, hol, yib, pro] = await Promise.all([
     getDashboard(range),
     getAccounts(range),
     getRatingsBeta(range),
@@ -239,6 +251,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     getSharing(range),
     getHolidays(range),
     getYearInBottles(range),
+    getPro(range),
   ]);
   const yibCards = [
     ...(getEdition(CURRENT_EDITION)?.cards ?? []).map((c) => ({ slug: c.slug, label: c.kicker })),
@@ -332,6 +345,71 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           </div>
         </div>
       </section>
+
+      <Section id="pro" title="Pro test (fake door)">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Stat label="/pro visitors" value={num(pro.visitors)} hint={`${num(pro.views)} views · ${num(pro.clickers)} clicked a link to it`} />
+          <Stat
+            label="Home line click-through"
+            value={pct(pro.homeClickersOut + pro.homeClickersIn, pro.homeOut + pro.homeIn)}
+            hint={`signed out ${num(pro.homeClickersOut)} of ${num(pro.homeOut)} · signed in ${num(pro.homeClickersIn)} of ${num(pro.homeIn)}`}
+          />
+          <Stat
+            label="Tapped a price"
+            value={pct(pro.tappers, pro.visitors)}
+            hint={`${num(pro.tappers)} of ${num(pro.visitors)} /pro visitors`}
+          />
+          <Stat
+            label="Said they'd pay"
+            value={num(pro.saved)}
+            hint={`$${PRO.yearly}/yr ${num(pro.yearly)} · $${PRO.monthly}/mo ${num(pro.monthly)} · ${num(pro.withAccount)} with an account · ${num(pro.savedAllTime)} all time`}
+          />
+        </div>
+        <div className="grid gap-4 md:grid-cols-[2fr_1fr]">
+          <Panel title="Funnel by entry point" note="people">
+            {pro.bySource.length ? (
+              <div className="-mx-2 overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="text-left text-xs text-subtle-foreground">
+                    <tr>
+                      <th className="px-2 pb-2 font-normal">Where</th>
+                      <th className="px-2 pb-2 text-right font-normal">Clicked in</th>
+                      <th className="px-2 pb-2 text-right font-normal">Tapped a price</th>
+                      <th className="px-2 pb-2 text-right font-normal">Saved</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pro.bySource.map((r) => (
+                      <tr key={r.source} className="border-t">
+                        <td className="px-2 py-2">{PRO_PLACE[r.source] ?? r.source}</td>
+                        <td className="px-2 py-2 text-right tabular-nums">{r.source === "direct" ? "—" : num(r.clickers)}</td>
+                        <td className="px-2 py-2 text-right tabular-nums">{num(r.tappers)}</td>
+                        <td className="px-2 py-2 text-right tabular-nums">{num(r.saved)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="text-sm text-subtle-foreground">No Pro clicks, taps or saves in range.</p>
+            )}
+          </Panel>
+          <Panel title="Features they'd use" note="picks · share of all picks">
+            <BarList
+              rows={pro.features.map((r) => ({ ...r, label: PRO_FEATURE_TITLE[r.label] ?? r.label }))}
+              empty="Nobody has saved yet."
+            />
+          </Panel>
+        </div>
+        <Panel title="/pro visitors by day" note="unique">
+          <BarList rows={pro.daily} empty="No visits in range." />
+        </Panel>
+        <p className="text-xs text-subtle-foreground">
+          Pro isn&apos;t built; the page says so and nothing is charged. The home line sits low on the page, so home
+          visitors are its audience but not all of them scroll to it. Saves are one per email; test and admin accounts
+          are left out. Never email the saved list without deciding to.
+        </p>
+      </Section>
 
       <Section id="year" title="Year in Bottles">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
