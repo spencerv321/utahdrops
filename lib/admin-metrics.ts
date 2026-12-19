@@ -1,5 +1,6 @@
 import { sql } from "@/lib/db";
 import { SOURCE_KIND } from "@/lib/analytics";
+import { CURRENT_EDITION, editionPath } from "@/lib/year-in-bottles-cards";
 
 /**
  * Aggregations for /admin. Days are Mountain time. Each range is compared
@@ -402,7 +403,7 @@ export async function getDiscovery(range: RangeKey) {
              count(*) filter (where kind = 'watch_click') as watch_clicks,
              count(*) filter (where kind = 'watch_request') as email_requests,
              count(*) filter (where kind = 'watch_added') as confirmed
-      from discover_events where created_at >= ${start} and view is not null
+      from discover_events where created_at >= ${start} and view is not null and surface not in ('share', 'holiday')
       group by 1, 2`.catch(() => []),
     sql`
       select count(*) filter (where kind = 'useful_yes') as yes, count(*) filter (where kind = 'useful_no') as no
@@ -438,3 +439,283 @@ export async function getDiscovery(range: RangeKey) {
 }
 
 export type Discovery = Awaited<ReturnType<typeof getDiscovery>>;
+
+/**
+ * Sharing: taps on the share button and how they went (discover_events,
+ * surface "share"), then visits that landed from a shared link (?ref=share,
+ * page_events.utm_source = 'share'). Recipients are visitor ids, so one person
+ * on two devices counts twice, and a sharer opening their own link isn't a
+ * recipient (left out by visitor id). Signed up / watched = the recipient
+ * signed in later and that account was created, or added a watch, after the
+ * shared visit.
+ */
+export async function getSharing(range: RangeKey) {
+  const days = RANGES[range].days;
+  const start = sql`((date_trunc('day', now() at time zone ${TZ}) - make_interval(days => ${days - 1})) at time zone ${TZ})`;
+  const [[t], shared, landed] = await Promise.all([
+    sql`
+      with s as (
+        select kind, visitor_id from discover_events where created_at >= ${start} and surface = 'share'
+      ),
+      sharers as (
+        select distinct visitor_id from discover_events where surface = 'share' and visitor_id is not null
+      ),
+      r as (
+        select visitor_id, min(created_at) as at from page_events
+        where created_at >= ${start} and is_landing and utm_source = 'share'
+          and visitor_id not in (select visitor_id from sharers)
+        group by 1
+      ),
+      u as (
+        select distinct r.visitor_id, e.user_id, r.at from r
+        join page_events e on e.visitor_id = r.visitor_id and e.user_id is not null and e.created_at >= r.at
+      )
+      select
+        (select count(*) filter (where kind = 'share_tap') from s) as taps,
+        (select count(distinct visitor_id) filter (where kind = 'share_tap') from s) as sharers,
+        (select count(*) filter (where kind = 'share_native') from s) as native,
+        (select count(*) filter (where kind = 'share_copy') from s) as copied,
+        (select count(*) from page_events where created_at >= ${start} and is_landing and utm_source = 'share'
+           and visitor_id not in (select visitor_id from sharers)) as visits,
+        (select count(*) from r) as recipients,
+        (select count(*) from r where not exists (
+           select 1 from page_events p where p.visitor_id = r.visitor_id and p.created_at < r.at)) as new_recipients,
+        (select count(distinct u.visitor_id) from u join auth.users a on a.id = u.user_id and a.created_at >= u.at) as signed_up,
+        (select count(distinct u.visitor_id) from u join watchlist w on w.user_id = u.user_id and w.created_at >= u.at) as watched`,
+    sql`
+      select coalesce(p.name, case when e.view = 'discover' then 'Worth a look' when e.view = 'holidays' then 'Holidays'
+               when e.view = 'year' then 'Year in Bottles' when e.view like 'year-%' then 'Year in Bottles · ' || substr(e.view, 6)
+               else e.csc end) as label,
+             count(*) filter (where e.kind = 'share_tap') as value,
+             count(*) filter (where e.kind in ('share_native', 'share_copy'))::text || ' sent' as sub,
+             case when e.csc is not null then '/product/' || e.csc when e.view = 'discover' then '/discover'
+                  when e.view = 'holidays' then '/holidays'
+                  when e.view like 'year%' then ${editionPath(CURRENT_EDITION)} || coalesce('/' || nullif(substr(e.view, 6), ''), '') end as href
+      from discover_events e left join products p using (csc)
+      where e.created_at >= ${start} and e.surface = 'share'
+      group by e.view, e.csc, p.name having count(*) filter (where e.kind = 'share_tap') > 0
+      order by 2 desc limit 10`,
+    sql`
+      select coalesce(p.name, e.path) as label, count(*) as value,
+             case when e.csc is not null then '/product/' || e.csc else e.path end as href
+      from page_events e left join products p using (csc)
+      where e.created_at >= ${start} and e.is_landing and e.utm_source = 'share'
+        and e.visitor_id not in (select visitor_id from discover_events where surface = 'share' and visitor_id is not null)
+      group by e.path, e.csc, p.name order by 2 desc limit 10`,
+  ]);
+  return {
+    taps: n(t.taps),
+    sharers: n(t.sharers),
+    native: n(t.native),
+    copied: n(t.copied),
+    visits: n(t.visits),
+    recipients: n(t.recipients),
+    newRecipients: n(t.new_recipients),
+    signedUp: n(t.signed_up),
+    watched: n(t.watched),
+    shared: rows(shared),
+    landed: rows(landed),
+  };
+}
+
+export type Sharing = Awaited<ReturnType<typeof getSharing>>;
+
+/**
+ * Holidays: the homepage holiday strip and /holidays/<year>. Visits from
+ * page_events; bottle clicks, Watch taps, email requests and confirmed watches
+ * from discover_events surface "holiday" (view "home" = a strip bottle,
+ * "guide" = the strip's link to the page, otherwise the page's group); shares
+ * of the page from surface "share", view "holidays". The strip shows on every
+ * homepage visit during the season, so home visitors are its audience.
+ */
+export async function getHolidays(range: RangeKey) {
+  const days = RANGES[range].days;
+  const start = sql`((date_trunc('day', now() at time zone ${TZ}) - make_interval(days => ${days - 1})) at time zone ${TZ})`;
+  const page = sql`path like '/holidays%'`;
+  const [[v], byView, bottles, sources, daily] = await Promise.all([
+    sql`
+      with p as (select * from page_events where created_at >= ${start} and ${page}),
+      ev as (select * from discover_events where created_at >= ${start} and surface = 'holiday')
+      select
+        (select count(distinct visitor_id) from p) as visitors,
+        (select count(*) from p) as views,
+        (select count(*) from (select visitor_id from p group by 1 having count(distinct session_id) >= 2) r) as returning,
+        (select count(*) from p where is_landing) as landings,
+        (select count(*) from p where is_landing and utm_source = 'share') as from_shares,
+        (select count(distinct visitor_id) from page_events where created_at >= ${start} and path = '/') as home_visitors,
+        (select count(distinct visitor_id) from ev where kind = 'click' and view in ('home', 'guide')) as strip_clickers,
+        (select count(distinct visitor_id) from ev where kind = 'click' and view = 'guide') as guide_clickers,
+        (select count(distinct visitor_id) from ev where kind = 'click' and view not in ('home', 'guide')) as page_clickers,
+        (select count(*) from ev where kind = 'watch_click') as watch_clicks,
+        (select count(*) from ev where kind = 'watch_added') as confirmed,
+        (select count(*) from discover_events where created_at >= ${start} and surface = 'share' and view = 'holidays'
+           and kind = 'share_tap') as share_taps,
+        (select count(*) from discover_events where created_at >= ${start} and surface = 'share' and view = 'holidays'
+           and kind in ('share_native', 'share_copy')) as shares_sent`,
+    sql`
+      select view,
+             count(*) filter (where kind = 'click') as clicks,
+             count(distinct visitor_id) filter (where kind = 'click') as clickers,
+             count(*) filter (where kind = 'watch_click') as watch_clicks,
+             count(*) filter (where kind = 'watch_request') as email_requests,
+             count(*) filter (where kind = 'watch_added') as confirmed
+      from discover_events where created_at >= ${start} and surface = 'holiday'
+      group by 1`,
+    sql`
+      select coalesce(p.name, e.csc) as label, count(*) filter (where e.kind = 'click') as value,
+             count(*) filter (where e.kind = 'watch_added')::text || ' watched' as sub,
+             '/product/' || e.csc as href
+      from discover_events e left join products p using (csc)
+      where e.created_at >= ${start} and e.surface = 'holiday' and e.csc is not null
+      group by e.csc, p.name having count(*) filter (where e.kind = 'click') > 0
+      order by 2 desc limit 10`,
+    sql`
+      select coalesce(source, 'Direct') as label, count(*) as value
+      from page_events where created_at >= ${start} and ${page} and is_landing
+      group by 1 order by 2 desc limit 8`,
+    sql`
+      select to_char(day, 'Dy Mon DD') as label, count(distinct visitor_id) as value, count(*)::text || ' views' as sub
+      from (select date_trunc('day', created_at at time zone ${TZ}) as day, visitor_id
+            from page_events where created_at >= ${start} and ${page}) d
+      group by day order by day desc limit 14`,
+  ]);
+  const order = ["home", "guide", "nog", "warm", "beer", "nouveau", "seasonal", "gift"];
+  const views = byView
+    .map((r) => ({
+      view: String(r.view),
+      clicks: n(r.clicks),
+      clickers: n(r.clickers),
+      watchClicks: n(r.watch_clicks),
+      emailRequests: n(r.email_requests),
+      confirmed: n(r.confirmed),
+    }))
+    .sort((a, b) => order.indexOf(a.view) - order.indexOf(b.view));
+  return {
+    visitors: n(v.visitors),
+    views: n(v.views),
+    returning: n(v.returning),
+    landings: n(v.landings),
+    fromShares: n(v.from_shares),
+    homeVisitors: n(v.home_visitors),
+    stripClickers: n(v.strip_clickers),
+    guideClickers: n(v.guide_clickers),
+    pageClickers: n(v.page_clickers),
+    watchClicks: n(v.watch_clicks),
+    confirmed: n(v.confirmed),
+    shareTaps: n(v.share_taps),
+    sharesSent: n(v.shares_sent),
+    byView: views,
+    bottles: rows(bottles),
+    sources: rows(sources),
+    daily: rows(daily),
+  };
+}
+
+export type Holidays = Awaited<ReturnType<typeof getHolidays>>;
+
+/**
+ * Year in Bottles (/year-in-bottles): visits from page_events (path), actions
+ * from discover_events surface "year" (lib/year-in-bottles-paths.ts:
+ * banner shown/click, dismiss, home, drops, watch, card-<slug> shown) and
+ * shares from surface "share", view "year" or "year-<card>". Converted =
+ * after their first visit to the deck, the visitor's account was created,
+ * added a watch, or has the allocated-list email on (alert_prefs updated
+ * since). Visitor ids, so one person on two devices counts twice.
+ */
+export async function getYearInBottles(range: RangeKey) {
+  const days = RANGES[range].days;
+  const start = sql`((date_trunc('day', now() at time zone ${TZ}) - make_interval(days => ${days - 1})) at time zone ${TZ})`;
+  const page = sql`path like '/year-in-bottles%'`;
+  const [[v], cards, shares, landed, sources, daily] = await Promise.all([
+    sql`
+      with p as (select * from page_events where created_at >= ${start} and ${page}),
+      ev as (select * from discover_events where created_at >= ${start} and surface = 'year'),
+      sh as (select * from discover_events where created_at >= ${start} and surface = 'share' and view like 'year%'),
+      firsts as (
+        select visitor_id, min(created_at) as at from page_events where ${page} and visitor_id in (select visitor_id from p) group by 1
+      ),
+      u as (
+        select distinct f.visitor_id, e.user_id, f.at from firsts f
+        join page_events e on e.visitor_id = f.visitor_id and e.user_id is not null and e.created_at >= f.at
+      )
+      select
+        (select count(distinct visitor_id) from p) as visitors,
+        (select count(*) from p) as views,
+        (select count(*) from (select visitor_id from p group by 1 having count(distinct session_id) >= 2) r) as returning,
+        (select count(*) from p where is_landing) as landings,
+        (select count(*) from p where is_landing and utm_source = 'share') as from_shares,
+        (select count(*) from firsts f where not exists (
+           select 1 from page_events e where e.visitor_id = f.visitor_id and e.created_at < f.at)) as new_to_site,
+        (select count(*) from ev where kind = 'shown' and view = 'banner') as banner_shown,
+        (select count(distinct visitor_id) from ev where kind = 'click' and view = 'banner') as banner_clickers,
+        (select count(distinct visitor_id) from ev where kind = 'click' and view = 'dismiss') as dismissed,
+        (select count(distinct visitor_id) from ev where kind = 'click' and view = 'home') as home_clickers,
+        (select count(distinct visitor_id) from page_events where created_at >= ${start} and path = '/') as home_visitors,
+        (select count(distinct visitor_id) from ev where kind = 'shown' and view like 'card-%') as deck_viewers,
+        (select count(distinct visitor_id) from ev where kind = 'shown' and view = 'card-next') as reached_end,
+        (select count(distinct visitor_id) from ev where kind = 'click' and view = 'drops') as drops_clickers,
+        (select count(distinct visitor_id) from ev where kind = 'click' and view = 'watch') as watch_clickers,
+        (select count(*) from sh where kind = 'share_tap') as share_taps,
+        (select count(distinct visitor_id) from sh where kind = 'share_tap') as sharers,
+        (select count(*) from sh where kind in ('share_native', 'share_copy')) as shares_sent,
+        (select count(distinct u.visitor_id) from u join auth.users a on a.id = u.user_id and a.created_at >= u.at) as signed_up,
+        (select count(distinct u.visitor_id) from u join watchlist w on w.user_id = u.user_id and w.created_at >= u.at) as watched,
+        (select count(distinct u.visitor_id) from u join alert_prefs ap on ap.user_id = u.user_id
+           and ap.allocated_email and ap.updated_at >= u.at) as drop_emails`,
+    sql`
+      select substr(view, 6) as slug, count(distinct visitor_id) as visitors
+      from discover_events where created_at >= ${start} and surface = 'year' and kind = 'shown' and view like 'card-%'
+      group by 1`,
+    sql`
+      select view, count(*) filter (where kind = 'share_tap') as taps,
+             count(*) filter (where kind in ('share_native', 'share_copy')) as sent
+      from discover_events where created_at >= ${start} and surface = 'share' and view like 'year%'
+      group by 1`,
+    sql`
+      select path as label, count(*) as value, path as href
+      from page_events where created_at >= ${start} and ${page} and is_landing and utm_source = 'share'
+      group by 1 order by 2 desc limit 12`,
+    sql`
+      select coalesce(source, 'Direct') as label, count(*) as value
+      from page_events where created_at >= ${start} and ${page} and is_landing
+      group by 1 order by 2 desc limit 8`,
+    sql`
+      select to_char(day, 'Dy Mon DD') as label, count(distinct visitor_id) as value, count(*)::text || ' views' as sub
+      from (select date_trunc('day', created_at at time zone ${TZ}) as day, visitor_id
+            from page_events where created_at >= ${start} and ${page}) d
+      group by day order by day desc limit 14`,
+  ]);
+  return {
+    visitors: n(v.visitors),
+    views: n(v.views),
+    returning: n(v.returning),
+    landings: n(v.landings),
+    fromShares: n(v.from_shares),
+    newToSite: n(v.new_to_site),
+    bannerShown: n(v.banner_shown),
+    bannerClickers: n(v.banner_clickers),
+    dismissed: n(v.dismissed),
+    homeClickers: n(v.home_clickers),
+    homeVisitors: n(v.home_visitors),
+    deckViewers: n(v.deck_viewers),
+    reachedEnd: n(v.reached_end),
+    dropsClickers: n(v.drops_clickers),
+    watchClickers: n(v.watch_clickers),
+    shareTaps: n(v.share_taps),
+    sharers: n(v.sharers),
+    sharesSent: n(v.shares_sent),
+    signedUp: n(v.signed_up),
+    watched: n(v.watched),
+    dropEmails: n(v.drop_emails),
+    cardViewers: Object.fromEntries(cards.map((r) => [String(r.slug), n(r.visitors)])) as Record<string, number>,
+    cardShares: Object.fromEntries(shares.map((r) => [String(r.view), { taps: n(r.taps), sent: n(r.sent) }])) as Record<
+      string,
+      { taps: number; sent: number }
+    >,
+    landed: rows(landed),
+    sources: rows(sources),
+    daily: rows(daily),
+  };
+}
+
+export type YearInBottlesStats = Awaited<ReturnType<typeof getYearInBottles>>;

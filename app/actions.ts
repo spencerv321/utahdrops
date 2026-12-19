@@ -5,11 +5,13 @@ import { z } from "zod";
 import { sql } from "@/lib/db";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
 import { headers } from "next/headers";
-import { MAX_HOME_STORES, MAX_WATCHLIST } from "@/lib/config";
+import { MAX_HOME_STORES, MAX_WATCHLIST, SITE_URL } from "@/lib/config";
 import { createWatchIntent } from "@/lib/watch-intent";
 import { clientIp, withinLimit } from "@/lib/rate-limit";
 import { recordDiscoverEvent } from "@/lib/discover-events";
 import { isTestEmail } from "@/lib/admin";
+import { createOptInToken, optInSecret } from "@/lib/alert-optin";
+import { safePath } from "@/lib/auth-next";
 
 const currentUser = getCurrentUser;
 
@@ -108,6 +110,34 @@ export async function requestWatchSignIn(input: {
   // Test addresses still get the watch, but aren't counted (see lib/admin.ts).
   if (source && !isTestEmail(email)) await recordDiscoverEvent("watch_request", source, { csc, visitorId });
   return { ok: true as const, id };
+}
+
+const AlertRequest = z.object({
+  email: z.string().trim().toLowerCase().email().max(254),
+  next: z.string().max(500).optional(),
+});
+
+/**
+ * One-step signup for the allocated-list alert: a signed-out visitor typed an
+ * email next to "Email me the list". Returns where the sign-in link should
+ * land (app/alerts/confirm), which turns the alert on for that email only.
+ * The client sends the link. Nothing is emailed from here.
+ */
+export async function requestAlertSignIn(input: { email: string; next?: string }) {
+  const parsed = AlertRequest.safeParse(input);
+  if (!parsed.success) return { ok: false as const, error: "Enter a valid email address." };
+  const { email } = parsed.data;
+  const secret = optInSecret();
+  if (!secret) return { ok: false as const, error: "Sign-up is down for a moment. Try again later." };
+  const ip = clientIp(await headers());
+  if (!(await withinLimit(`alert-optin:${email}`, 5, 3600)) || !(await withinLimit(`alert-optin-ip:${ip}`, 30, 3600))) {
+    return { ok: false as const, error: "Too many requests. Try again in an hour." };
+  }
+  // Same list the footer form fills, so signups are counted in one place.
+  await sql`insert into email_signups (email, segment) values (${email}, 'consumer') on conflict (email) do nothing`;
+  const back = safePath(parsed.data.next ?? "/drops", [new URL(SITE_URL).origin]);
+  const params = new URLSearchParams({ t: createOptInToken(secret, email, "allocated"), next: back });
+  return { ok: true as const, dest: `/alerts/confirm?${params}` };
 }
 
 const Prefs = z.object({

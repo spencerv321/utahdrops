@@ -408,6 +408,7 @@ async function main() {
     return (await import("./makers-check")).makersReport(sql, process.argv[2].split(":")[1]);
   }
   if (process.argv[2] === "deepdive") return (await import("./deepdive")).deepdive(sql);
+  if (process.argv[2] === "yearinbottles") return (await import("./year-in-bottles")).yearInBottlesReport(sql);
   if (process.argv[2] === "searchcheck") {
     const { runSearchCheck } = await import("./search-check");
     const ok = await runSearchCheck();
@@ -420,6 +421,94 @@ async function main() {
   if (process.argv[2] === "photosurfaced") return (await import("./photo-targets")).photoSurfaced(sql);
   if (process.argv[2]?.startsWith("phototargets")) {
     return (await import("./photo-targets")).photoTargets(sql, Number(process.argv[2].split(":")[1] ?? 300));
+  }
+  if (process.argv[2] === "shares") {
+    // Share button taps and visits from ?ref=share links (lib/share.ts). Counts only.
+    const show = (t: string, rows: unknown) => console.log(`\n## ${t}\n${JSON.stringify(rows, null, 0).replace(/},{/g, "},\n{")}`);
+    const sharers = sql`select visitor_id from discover_events where surface = 'share' and visitor_id is not null`;
+    show("share events by day, page and kind (share_tap; share_native = sheet target picked; share_copy = link copied)", await sql`
+      select (created_at at time zone 'America/Denver')::date::text as day, view as page, kind,
+             count(*)::int as events, count(distinct visitor_id)::int as people
+      from discover_events where surface = 'share' group by 1, 2, 3 order by 1, 2, 3`);
+    show("most shared (taps, sent)", await sql`
+      select e.view as page, e.csc, p.name,
+             count(*) filter (where kind = 'share_tap')::int as taps,
+             count(*) filter (where kind in ('share_native', 'share_copy'))::int as sent
+      from discover_events e left join products p using (csc)
+      where surface = 'share' group by 1, 2, 3 order by 4 desc limit 25`);
+    show("visits from shared links by day (landings with ref=share, sharers' own browsers left out)", await sql`
+      select (created_at at time zone 'America/Denver')::date::text as day, count(*)::int as visits,
+             count(distinct visitor_id)::int as people, source, device
+      from page_events where is_landing and utm_source = 'share' and visitor_id not in (${sharers})
+      group by 1, 4, 5 order by 1, 4, 5`);
+    show("recipients: new to the site, then signed up / watched after the shared visit", await sql`
+      with r as (
+        select visitor_id, min(created_at) as at from page_events
+        where is_landing and utm_source = 'share' and visitor_id not in (${sharers}) group by 1
+      ),
+      u as (
+        select distinct r.visitor_id, e.user_id, r.at from r
+        join page_events e on e.visitor_id = r.visitor_id and e.user_id is not null and e.created_at >= r.at
+      )
+      select (select count(*)::int from r) as recipients,
+             (select count(*)::int from r where not exists (
+                select 1 from page_events p where p.visitor_id = r.visitor_id and p.created_at < r.at)) as new_to_site,
+             (select count(*)::int from r where exists (
+                select 1 from page_events p where p.visitor_id = r.visitor_id and p.created_at > r.at
+                  and p.session_id <> (select session_id from page_events l where l.visitor_id = r.visitor_id and l.created_at = r.at limit 1)
+             )) as came_back_later,
+             (select count(distinct u.visitor_id)::int from u join auth.users a on a.id = u.user_id and a.created_at >= u.at) as signed_up,
+             (select count(distinct u.visitor_id)::int from u join watchlist w on w.user_id = u.user_id and w.created_at >= u.at) as watched`);
+    return sql.end();
+  }
+  if (process.argv[2] === "alerts") {
+    // Are watchlist and drop-alert emails going out? Counts only, no addresses.
+    const show = (t: string, rows: unknown) => console.log(`\n## ${t}\n${JSON.stringify(rows, null, 0).replace(/},{/g, "},\n{")}`);
+    show("alert emails sent by day, last 30 days (one row = deliveries recorded in alert_deliveries; skipped bad addresses count too)", await sql`
+      select (d.sent_at at time zone 'America/Denver')::date::text as day,
+             count(*) filter (where e.event_type <> 'allocated_drop')::int as watch_deliveries,
+             count(distinct d.user_id) filter (where e.event_type <> 'allocated_drop')::int as watch_users,
+             count(*) filter (where e.event_type = 'allocated_drop')::int as drop_deliveries,
+             count(distinct d.user_id) filter (where e.event_type = 'allocated_drop')::int as drop_users
+      from alert_deliveries d join inventory_events e on e.id = d.event_id
+      where d.sent_at > now() - interval '30 days' group by 1 order by 1`);
+    show("alert emails sent by event type, last 30 days", await sql`
+      select e.event_type, count(*)::int as deliveries, count(distinct d.user_id)::int as users
+      from alert_deliveries d join inventory_events e on e.id = d.event_id
+      where d.sent_at > now() - interval '30 days' group by 1 order by 2 desc`);
+    // The digest's first filter (watched bottle; store restocks only for the
+    // watcher's own stores), without its "superseded" checks, so sent can be
+    // lower than eligible when a restock sold out again before the next run.
+    show("watchlist events by day, last 14 days: events, ones a watcher could get, ones delivered", await sql`
+      with e as (
+        select e.id, e.created_at, e.event_type,
+               exists (
+                 select 1 from watchlist w
+                 where w.csc = e.csc and e.created_at >= w.created_at
+                   and (e.event_type <> 'store_restock' or exists (
+                     select 1 from user_stores us
+                     where us.user_id = w.user_id and us.store_id = (e.detail->>'store_id')::int))
+               ) as eligible,
+               exists (select 1 from alert_deliveries d where d.event_id = e.id) as delivered
+        from inventory_events e
+        where e.created_at > now() - interval '14 days' and e.event_type <> 'allocated_drop'
+      )
+      select (created_at at time zone 'America/Denver')::date::text as day,
+             count(*)::int as events,
+             count(*) filter (where eligible)::int as eligible,
+             count(*) filter (where delivered)::int as delivered
+      from e group by 1 order by 1`);
+    show("digest runs by day, last 14 days (sent = emails, not events)", await sql`
+      select (started_at at time zone 'America/Denver')::date::text as day,
+             count(*)::int as runs, count(*) filter (where ok)::int as ok,
+             count(*) filter (where ok is false)::int as failed,
+             coalesce(sum((detail->>'matched_events')::int), 0)::int as matched_events,
+             coalesce(sum((detail->>'digests_sent')::int), 0)::int as digests_sent,
+             coalesce(sum((detail->>'drop_alerts_sent')::int), 0)::int as drop_alerts_sent,
+             coalesce(sum((detail->>'failed')::int), 0)::int as send_failures
+      from scrape_runs where job = 'digest' and started_at > now() - interval '14 days'
+      group by 1 order by 1`);
+    return sql.end();
   }
   if (process.argv[2] === "rarity") return (await import("./rarity-report")).rarityReport(sql);
   if (process.argv[2] === "taste") return (await import("./taste-report")).tasteReport(sql);

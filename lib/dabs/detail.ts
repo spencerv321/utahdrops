@@ -22,6 +22,30 @@ export interface ProductDetail {
   price: number | null;
   description: string | null;
   stores: DetailStoreRow[];
+  /** Store numbers the page listed more than once (collapsed in `stores`). */
+  duplicateStoreIds: number[];
+}
+
+/**
+ * One row per store number. DABS listed a store twice on some page on
+ * 2026-12-11, and the duplicate made the stores / store_inventory_current
+ * upserts fail ("ON CONFLICT DO UPDATE command cannot affect row a second
+ * time"), which ended a 48-minute store run. Keeps the first row's details and
+ * the higher count: a count we can't place is never raised past what DABS showed.
+ */
+export function dedupeStores(rows: DetailStoreRow[]): { stores: DetailStoreRow[]; duplicateStoreIds: number[] } {
+  const byId = new Map<number, DetailStoreRow>();
+  const dups = new Set<number>();
+  for (const row of rows) {
+    const seen = byId.get(row.storeId);
+    if (!seen) {
+      byId.set(row.storeId, row);
+      continue;
+    }
+    dups.add(row.storeId);
+    if (row.qty > seen.qty) byId.set(row.storeId, { ...seen, qty: row.qty });
+  }
+  return { stores: [...byId.values()], duplicateStoreIds: [...dups] };
 }
 
 /**
@@ -98,7 +122,7 @@ export function parseDetailPage(sku: string, html: string): ProductDetail {
   const price = bodyText.match(/\$\s*([\d,]+\.\d{2})\s*\*/);
   const description = $("p[style*='solid']").first().text().trim() || null;
 
-  const stores: DetailStoreRow[] = [];
+  const rows: DetailStoreRow[] = [];
   table.find("tbody tr").each((_, tr) => {
     const tds = $(tr).find("td");
     if (tds.length < 6) return;
@@ -106,7 +130,7 @@ export function parseDetailPage(sku: string, html: string): ProductDetail {
     if (Number.isNaN(storeNum)) return;
     const pin = $(tds[6]).find("a").attr("href") ?? "";
     const coords = pin.match(/q=(-?[\d.]+),(-?[\d.]+)/);
-    stores.push({
+    rows.push({
       storeId: storeNum,
       storeName: cleanName($(tds[1]).text()),
       address: cleanName($(tds[2]).text()) || null,
@@ -118,6 +142,7 @@ export function parseDetailPage(sku: string, html: string): ProductDetail {
     });
   });
 
+  const { stores, duplicateStoreIds } = dedupeStores(rows);
   return {
     sku,
     name,
@@ -127,5 +152,6 @@ export function parseDetailPage(sku: string, html: string): ProductDetail {
     price: price ? parseFloat(price[1].replace(/,/g, "")) : null,
     description,
     stores,
+    duplicateStoreIds,
   };
 }

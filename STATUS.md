@@ -7,6 +7,51 @@ store-by-store several times a day; all scheduled workflows are enabled and gree
 `/api/health` is green. On Oct 9 the catalog guard rejected one partial DABS pass
 (386 in-stock products at 0), as designed; the next pass was normal.
 
+## Utah's Year in Bottles (PRs #77, #78)
+- `/year-in-bottles/2026`: a statewide year in review, Oct 2025 – Sep 2026, from
+  DABS monthly sales only (no store or city data exists). Numbers are frozen in
+  `data/year-in-bottles-2026.json` (`scripts/year-in-bottles.ts`; production
+  check `report.yml` → `yearinbottles`). Card copy is generated in
+  `lib/year-in-bottles-cards.ts`: claims are checked (`need`), bottle names come
+  from the reviewed `NAMES` list.
+- Nine cards, each with its own share link and image
+  (`/year-in-bottles/2026/<card>`). Shares record as `share:year`. The homepage
+  shows an outlined link through Jan 31 (`HOME_WINDOW`), and every page a
+  one-line banner through Jan 15 (`BANNER_WINDOW`), gone once the visitor
+  opens the deck or closes it (cookie `ud_yib_seen`). No age gate on it.
+- The deck ends with a "What's next" panel: allocated-list email signup and
+  a pointer to watching a bottle (existing flows).
+- Tracking (/admin → Year in Bottles): discover_events surface "year" (banner
+  shown/clicked/closed, home link, each card reached, closing-panel clicks) and
+  card shares as surface "share", view "year-<card>". Starts at this deploy;
+  card shares before it are all view "year".
+- Next edition: rebuild the snapshot with `--write`, add it to `EDITIONS`, fix
+  any failing `need()` claims or missing `NAMES`.
+
+## Share tracking (this branch, 2026-11-21)
+- Share button (product pages, /discover) records `share_tap`, then
+  `share_native` (sheet target picked) or `share_copy` in `discover_events`
+  (surface `share`, view = page). Shared links carry `?ref=share` (`lib/share.ts`),
+  so visits show as source "Shared link" / channel "Shared" even from texts.
+- Admin → Sharing: taps, sent, visits from shared links, recipients who
+  watched/signed up. `report.yml` → `shares` for the same, by day.
+- Plan: collect ~4 weeks, then decide on share moments (alert emails, search,
+  drawings) and richer share cards. No referral rewards or share prompts.
+
+## Holidays 2026 (PR #73)
+- Homepage "The holiday shelf" (Nov 14 – Jan 2 only) and `/holidays/2026`
+  (`/holidays` redirects to the current season). Rules-only groups in
+  `lib/holiday.ts` from DABS names/categories; same stock and 24h nearby rules
+  as Worth a look. Closure dates from Utah Code 63G-1-301 (DABS hadn't posted a
+  2026 notice). Holiday rows hide "Trial listing" (DABS lists seasonal buys as T).
+- Tracking (PR #74): /admin → Holidays. Clicks, Watch taps and confirmed
+  watches as discover_events surface "holiday" (view home | guide | <group>);
+  page shares as share:holidays. Starts counting from the #74 deploy.
+- Next season: add a `SEASONS` entry and an `app/holidays/<year>` page.
+- Status labels (PR #76): DABS codes worded from its locator names and the 2026
+  Vendor Partnership Manual (`STATUS_INFO` in `lib/config.ts`); U was wrongly
+  "Leaving soon", D wrongly "Clearance".
+
 ## Bars & taverns (/bars, PR #60, live 2026-10-12)
 - 612 licenses from the DABS Licensee List (4,543 rows in all): bars 419,
   taverns 7, beer-only venues 170, airport lounges 16. `licensees.yml` pulls

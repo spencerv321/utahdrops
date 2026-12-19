@@ -23,6 +23,11 @@ import { watchSummary } from "@/lib/watch-summary";
 import { MAKERS, MAKERS_PATH } from "@/lib/makers";
 import { BARS_PATH } from "@/lib/bars";
 import { SITE_NAME, SITE_TAGLINE, SITE_URL } from "@/lib/config";
+import { activeSeason, GROUPS, mixStrip, utahToday } from "@/lib/holiday";
+import { CURRENT_EDITION, EDITIONS, compact, editionPath, onHome, windowLabel } from "@/lib/year-in-bottles-cards";
+import { getHolidayShelf } from "@/lib/holiday-query";
+import { HolidayStrip } from "@/components/holiday-strip";
+import { DiscoverLink } from "@/components/discover-link";
 
 export const dynamic = "force-dynamic";
 
@@ -73,7 +78,9 @@ export default async function HomePage({
   }
 
   const area = await getArea();
-  const [user, fullFeed, counts, areas, discover] = await Promise.all([
+  // Only during the season (or ?holiday=1 to preview it outside).
+  const season = activeSeason(new Date(), params.holiday === "1");
+  const [user, fullFeed, counts, areas, discover, shelf] = await Promise.all([
     getCurrentUser(),
     getHomeFeed(10),
     getShortcutCounts(SHORTCUTS),
@@ -83,13 +90,22 @@ export default async function HomePage({
       console.error("[home] discover preview failed", err);
       return null;
     }),
+    // Optional like the preview: a failure hides the strip, never the page.
+    season
+      ? getHolidayShelf(area?.lat ?? null, area?.lng ?? null).catch((err) => {
+          console.error("[home] holiday shelf failed", err);
+          return null;
+        })
+      : Promise.resolve(null),
   ]);
+  const holidayPicks = shelf ? mixStrip(shelf) : [];
+  const holidayTotal = shelf ? GROUPS.reduce((n, g) => n + shelf[g.key].length, 0) : 0;
   const picks = discover ? mixPreview(discover, { hasArea: !!area }) : [];
   // With the preview showing, keep the page about as long as before.
   const feed = picks.length > 0 ? fullFeed.slice(0, 6) : fullFeed;
   const feedCscs = feed.map((e) => e.csc).filter((c): c is string => !!c);
   const [watched, optedIn, nearby, myWatches] = await Promise.all([
-    getWatchedSet(user?.id, [...feedCscs, ...picks.map((p) => p.item.csc)]),
+    getWatchedSet(user?.id, [...feedCscs, ...picks.map((p) => p.item.csc), ...holidayPicks.map((p) => p.csc)]),
     user
       ? (sql`select allocated_email from alert_prefs where user_id = ${user.id}` as unknown as Promise<
           { allocated_email: boolean }[]
@@ -181,7 +197,13 @@ export default async function HomePage({
         </nav>
       </section>
 
+      {season && holidayTotal > 0 ? (
+        <HolidayStrip season={season} picks={holidayPicks} total={holidayTotal} area={area} watched={watched} signedIn={!!user} />
+      ) : null}
+
       {picks.length > 0 ? <DiscoverPreview picks={picks} area={area} watched={watched} signedIn={!!user} /> : null}
+
+      {onHome(utahToday()) ? <YearInBottlesLink /> : null}
 
       <MoreUtah />
 
@@ -224,6 +246,27 @@ export default async function HomePage({
         ) : null}
       </div>
     </div>
+  );
+}
+
+// Year-end pointer to /year-in-bottles (HOME_WINDOW). Outlined: the hero's
+// "Find bottles" stays the one filled button.
+function YearInBottlesLink() {
+  const s = EDITIONS[CURRENT_EDITION];
+  return (
+    <DiscoverLink
+      source="year:home"
+      href={editionPath(CURRENT_EDITION)}
+      className="group flex flex-col gap-1 rounded-md border border-input px-4 py-3 hover:border-primary sm:flex-row sm:items-center sm:justify-between sm:gap-6"
+    >
+      <span className="flex items-center gap-1.5 font-display text-2xl leading-none">
+        Utah&apos;s Year in Bottles
+        <ArrowRight className="size-4 text-subtle-foreground group-hover:text-primary" aria-hidden />
+      </span>
+      <span className="text-sm leading-snug text-muted-foreground">
+        {compact(s.totals.units)} bottles and cans, the #1 bottle and the biggest month, {windowLabel(s)}.
+      </span>
+    </DiscoverLink>
   );
 }
 

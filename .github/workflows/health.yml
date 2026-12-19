@@ -2,20 +2,62 @@ name: Health check
 
 # Fails when https://utahdrops.com/api/health reports a stale job, so GitHub
 # emails you about the failed run. Cheap stand-in for an external uptime monitor.
+#
+# Also restarts the statewide catalog when it's overdue. Nothing else retries
+# a failed catalog pass (e.g. DABS unreachable Dec 10–11, 2026), and GitHub
+# skips many of its scheduled runs, so without this the site waits up to a
+# day for the next pass. The store job starts when this workflow and the
+# catalog finish, so it follows on its own.
 
 on:
   schedule:
     - cron: "40 */3 * * *" # every 3h
   workflow_dispatch:
 
+permissions:
+  actions: write
+  contents: read
+
+env:
+  # Normal gap between catalog passes is ~8h (3×/day); past this one was missed.
+  CATALOG_RESTART_AFTER_HOURS: 10
+
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
       - name: Check /api/health
+        id: health
         run: |
           code=$(curl -sS -m 60 -o /tmp/health.json -w "%{http_code}" https://utahdrops.com/api/health || echo 000)
           echo "HTTP $code"
           cat /tmp/health.json 2>/dev/null || true
           echo
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      # Starts a catalog pass through the normal workflow (politeFetch and the
+      # shared DABS pace apply). If DABS is still down it fails within a minute
+      # and the next health run tries again.
+      - name: Restart an overdue catalog pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          age=$(jq -r '.jobs[]? | select(.job == "catalog") | .age_hours // "none"' /tmp/health.json 2>/dev/null || echo unknown)
+          echo "catalog age: ${age}h (restart after ${CATALOG_RESTART_AFTER_HOURS}h)"
+          case "$age" in
+            unknown|"") echo "no health data; leaving the catalog alone"; exit 0 ;;
+          esac
+          if [ "$age" != "none" ] && awk -v a="$age" -v t="$CATALOG_RESTART_AFTER_HOURS" 'BEGIN { exit !(a <= t) }'; then
+            echo "catalog is fresh enough"; exit 0
+          fi
+          active=$(gh api "repos/$REPO/actions/workflows/catalog.yml/runs?per_page=10" \
+            --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+          if [ "$active" != "0" ]; then echo "a catalog run is already queued or running"; exit 0; fi
+          gh api -X POST "repos/$REPO/actions/workflows/catalog.yml/dispatches" -f ref=main
+          echo "::warning::catalog was ${age}h old; started a catalog run"
+
+      - name: Fail if unhealthy
+        run: |
+          code="${{ steps.health.outputs.code }}"
           [ "$code" = "200" ] || { echo "::error::utahdrops health check failed (HTTP $code) — see job list above"; exit 1; }
