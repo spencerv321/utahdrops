@@ -14,8 +14,11 @@ store-by-store several times a day; all scheduled workflows are enabled and gree
   is charged. Not indexed. Config and copy: `lib/pro.ts`.
 - Links in: watchlist (card, when you watch something), store picker once at
   3 stores, and bourbon/rye/allocated product pages (one quiet line).
-- Results: `report.yml` → `pro` (page views, entry clicks, price taps, saves,
-  features picked). Saves go to `pro_interest`; never email that list
+- Homepage: one quiet text line ("Chasing allocated bourbon? See what Pro would
+  add"), never a button. Signed out it sits under "Hunting one bottle?";
+  signed in, under "Just happened". Source `pro:home`.
+- Results: `report.yml` → `pro` (page views, homepage click-through signed in/out,
+  funnel by source, price taps, saves, features picked). Saves go to `pro_interest`; never email that list
   without the owner's approval.
 - Why bourbon: the 2026-12-19 `pro` report showed ~8 accounts with 11+ watches
   holding 2/3 of all watches, nearly all allocated bourbon.

@@ -28,7 +28,7 @@ export function parseAttribution(v: unknown): { surface: string; view: string } 
     v.match(/^(search):(exact|rough|browse)$/) ??
     v.match(/^(product):(page)$/) ??
     v.match(/^(share):(product|discover|holidays|year(?:-[a-z0-9-]{1,30})?)$/) ??
-    v.match(/^(pro):(watchlist|stores|product|direct)$/);
+    v.match(/^(pro):(watchlist|stores|product|home|direct)$/);
   return m ? { surface: m[1], view: m[2] } : null;
 }
 

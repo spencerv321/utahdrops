@@ -48,7 +48,7 @@ export type ProFeature = (typeof PRO_FEATURES)[number]["id"];
 export const PRO_FEATURE_IDS = PRO_FEATURES.map((f) => f.id) as [ProFeature, ...ProFeature[]];
 
 /** Where a visitor reached /pro from (`?from=`); anything else is "direct". */
-export const PRO_SOURCES = ["watchlist", "stores", "product", "direct"] as const;
+export const PRO_SOURCES = ["watchlist", "stores", "product", "home", "direct"] as const;
 export type ProSource = (typeof PRO_SOURCES)[number];
 
 export function proSource(v: unknown): ProSource {
