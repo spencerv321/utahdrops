@@ -6,6 +6,9 @@ import { setHomeStores } from "@/app/actions";
 import { Button } from "@/components/ui/button";
 import { MAX_HOME_STORES } from "@/lib/config";
 import { storeLabel } from "@/lib/format";
+import { PRO } from "@/lib/pro";
+import { TrackClick } from "@/components/track-click";
+import Link from "next/link";
 
 export interface StoreOption {
   id: number;
@@ -103,7 +106,15 @@ export function HomeStores({ stores, selected }: { stores: StoreOption[]; select
             Add store
           </Button>
         </form>
-      ) : null}
+      ) : (
+        <TrackClick source="pro:stores" className="text-sm text-muted-foreground">
+          That&apos;s the most for now. Need more?{" "}
+          <Link prefetch={false} href="/pro?from=stores" className="text-foreground underline underline-offset-4">
+            Pro would allow {PRO.stores}
+          </Link>
+          .
+        </TrackClick>
+      )}
 
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
     </div>

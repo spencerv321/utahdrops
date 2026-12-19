@@ -21,6 +21,8 @@ import { ShareButton } from "@/components/share-button";
 import { StoreAvailability, type HomeStore } from "@/components/store-availability";
 import { RarityCard } from "@/components/rarity-card";
 import { CheckDabsButton } from "@/components/check-dabs-button";
+import { ProLink } from "@/components/pro-link";
+import { isHuntBottle } from "@/lib/pro";
 import { LocalAnswerCard } from "@/components/local-answer";
 import { localAnswer, wantsLiveCheck } from "@/lib/local-availability";
 import { getArea, getAreaOptions } from "@/lib/area-server";
@@ -244,6 +246,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
                   : "Get an email when it's back in stores, sells out, or changes price. "}
                 {WATCH_REFRESH_NOTE}
               </p>
+              {isHuntBottle(product) ? <ProLink from="product" compact /> : null}
             </div>
           }
         />

@@ -52,7 +52,8 @@ export type DiscoverAction =
   | "useful_no"
   | "share_tap"
   | "share_native"
-  | "share_copy";
+  | "share_copy"
+  | "pro_tap";
 
 /**
  * Record an action on a result list or product page (see discover_events).

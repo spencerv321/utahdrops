@@ -510,6 +510,7 @@ async function main() {
       group by 1 order by 1`);
     return sql.end();
   }
+  if (process.argv[2] === "pro") return (await import("./pro-report")).proReport(sql);
   if (process.argv[2] === "rarity") return (await import("./rarity-report")).rarityReport(sql);
   if (process.argv[2] === "taste") return (await import("./taste-report")).tasteReport(sql);
   if (process.argv[2] === "searchlog") return (await import("./taste-report")).searchLog(sql);
