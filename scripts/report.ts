@@ -570,6 +570,17 @@ async function main() {
       from scrape_runs where job = 'digest' and started_at > now() - interval '7 days'`);
     return sql.end();
   }
+  if (process.argv[2] === "bartowns") {
+    // Bars per town/county (public DABS license data), to plan /bars town pages.
+    const { BAR_TYPES } = await import("../lib/bars");
+    const rows = await sql`
+      select city, county, count(*)::int as n,
+             count(*) filter (where type in ('Bar Establishment', 'Licensed as a Bar (LB)'))::int as bars
+      from licensees where removed_at is null and type = any(${BAR_TYPES})
+      group by city, county order by n desc`;
+    for (const r of rows) console.log(JSON.stringify(r));
+    return sql.end();
+  }
   if (process.argv[2] === "dbsize") {
     // How big is the database and how fast is it growing? Sizes and row counts only.
     const show = (title: string, rows: unknown) => console.log(`\n## ${title}\n${JSON.stringify(rows, null, 1)}`);

@@ -3,7 +3,9 @@ import { sql } from "@/lib/db";
 import { SITE_URL } from "@/lib/config";
 import { ARTICLES, UTAH_101_PATH, articlePath } from "@/lib/utah-101";
 import { CURRENT_EDITION, editionPath } from "@/lib/year-in-bottles-cards";
-import { MAKERS, MAKERS_PATH, makerChecked, makerPath } from "@/lib/makers";
+import { KIND_ORDER, MAKERS, MAKERS_PATH, kindPath, makerChecked, makerPath } from "@/lib/makers";
+import { barTownPath, barTowns } from "@/lib/bars";
+import { getBars } from "@/lib/bars-query";
 
 // Rendered per request (not at build time, when there's no database). ~30k
 // URLs fits under the 50k-per-sitemap limit.
@@ -19,6 +21,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     where p.delisted_at is null
       and (p.category is null or p.category not like 'SPECIAL ORDERS%')
     order by p.csc`) as unknown as { csc: string; changed_at: Date }[];
+  const towns = barTowns((await getBars().catch(() => ({ rows: [] }))).rows);
 
   const pages: MetadataRoute.Sitemap = [
     { url: `${SITE_URL}/`, changeFrequency: "hourly", priority: 1 },
@@ -37,6 +40,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })),
     { url: `${SITE_URL}${MAKERS_PATH}`, changeFrequency: "daily", priority: 0.8 },
     { url: `${SITE_URL}/bars`, changeFrequency: "weekly", priority: 0.8 },
+    ...towns.map((t) => ({ url: `${SITE_URL}${barTownPath(t.slug)}`, changeFrequency: "weekly" as const, priority: 0.7 })),
+    ...KIND_ORDER.map((k) => ({ url: `${SITE_URL}${kindPath(k)}`, changeFrequency: "weekly" as const, priority: 0.8 })),
     ...MAKERS.map((m) => ({
       url: `${SITE_URL}${makerPath(m.slug)}`,
       lastModified: new Date(makerChecked(m) + "T12:00:00Z"),

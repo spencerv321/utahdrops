@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { sql } from "@/lib/db";
 import { BAR_TYPES } from "@/lib/bars";
 import { MAKERS } from "@/lib/makers";
@@ -14,7 +15,8 @@ export interface BarRow {
 }
 
 /** Active bar-type licenses (see BAR_GROUPS), plus when the list was last pulled. */
-export async function getBars(): Promise<{ rows: BarRow[]; pulledAt: Date | null }> {
+// cache(): a town page reads it for both metadata and the page.
+export const getBars = cache(async function getBars(): Promise<{ rows: BarRow[]; pulledAt: Date | null }> {
   const [rows, runs] = await Promise.all([
     sql`
       select license_number, type, business_name, address, city, county,
@@ -25,7 +27,7 @@ export async function getBars(): Promise<{ rows: BarRow[]; pulledAt: Date | null
     sql`select max(started_at) as at from scrape_runs where job = 'licensees' and ok`,
   ]);
   return { rows: rows as unknown as BarRow[], pulledAt: (runs[0] as { at: Date | null } | undefined)?.at ?? null };
-}
+});
 
 // "445 S 400 W" from "445 S 400 W, SALT LAKE CITY, UT …": house number and street, for matching makers.
 const streetKey = (s: string) =>

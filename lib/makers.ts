@@ -216,3 +216,17 @@ export function makerForProduct(p: { csc: string; name: string; vendor_code?: st
         m.catalog.prefixes?.some((pre) => name.startsWith(pre)))
   );
 }
+
+/** Type pages (/makers/breweries …), served by the [slug] route; no maker slug may use these. */
+export const KIND_SLUG: Record<MakerKind, string> = {
+  brewery: "breweries",
+  distillery: "distilleries",
+  winery: "wineries",
+  cidery: "cideries",
+};
+
+export const kindPath = (kind: MakerKind) => `${MAKERS_PATH}/${KIND_SLUG[kind]}`;
+
+export function kindFromSlug(slug: string): MakerKind | undefined {
+  return KIND_ORDER.find((k) => KIND_SLUG[k] === slug);
+}

@@ -7,6 +7,16 @@ store-by-store several times a day; all scheduled workflows are enabled and gree
 `/api/health` is green. On Oct 9 the catalog guard rejected one partial DABS pass
 (386 in-stock products at 0), as designed; the next pass was normal.
 
+## Town & maker-type pages (SEO, 2026-12-19)
+- `/bars/<town>` for every city with ≥ 3 licenses (`MIN_TOWN_LICENSES`; 44 towns
+  per `report.yml` → `bartowns`). Same license data and house-rule claims as
+  `/bars`, plus makers in that town and nearby towns in the same county. Unknown
+  or too-small towns 404. Linked from a "By town" section on `/bars`.
+- `/makers/breweries`, `/distilleries`, `/wineries`, `/cideries` replace
+  `?kind=` (old links 308-redirect). Type slugs can't collide with maker slugs
+  (test).
+- Both are in the sitemap and have their own share cards.
+
 ## Readable bottle names (2026-12-19)
 - Pages, share cards, Google titles and alert emails show bottle names with
   clear DABS abbreviations spelled out ("Sngl Brrl" → "Single Barrel", "12yr" →
