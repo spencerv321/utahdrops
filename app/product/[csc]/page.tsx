@@ -180,9 +180,15 @@ export default async function ProductPage({ params, searchParams }: Props) {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
       />
 
-      {/* Is this the right bottle, and what does it cost? Then: is it near me? */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-12">
-        <header className="flex gap-4 lg:self-start">
+      {/*
+        Is this the right bottle, and what does it cost? Then: is it near me?
+        Phone order is header, local answer + stores, then the long reading.
+        On desktop the right column spans both rows, so the reading starts
+        right under the header instead of under the (taller) local answer.
+        The right column spans a 1fr row, so it doesn't stretch the header row.
+      */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-12 lg:gap-y-10">
+        <header className="flex gap-4 lg:col-start-1 lg:row-start-1 lg:self-start">
           <BottlePhoto csc={product.csc} alt={`${productTitle(product.name, product.size_ml)} bottle`} kind={productKind(product.category, product.size_ml)} className="h-20 w-16 sm:h-28 sm:w-20" photoClassName="h-36 w-20 sm:h-48 sm:w-28" />
           <div className="min-w-0 flex-1 space-y-1.5">
             {product.category ? (
@@ -221,119 +227,119 @@ export default async function ProductPage({ params, searchParams }: Props) {
           />
         </header>
 
-        <LocalAnswerCard
-          answer={local}
-          area={area}
-          areas={areas}
-          unit={unit}
-          csc={csc}
-          statewide={{
-            qty: onShelves ? product.store_qty : 0,
-            at: product.last_seen,
-            warehouseQty: product.in_stock ? product.warehouse_qty : null,
-            drawingPrice: !!product.delisted_at && drawingRelease,
-          }}
-          watch={
-            <div className="space-y-2">
-              <WatchButton csc={csc} initialWatched={watched} signedIn={!!user} />
-              <p className="text-[13px] leading-relaxed text-muted-foreground">
-                {watched
-                  ? `We'll email you when DABS shows it back in stores anywhere in Utah${
-                      homeStores.length > 0
-                        ? `, or back at ${homeStores.map((h) => storeLabel(h.name, h.city).title).join(", ")}`
-                        : ""
-                    }, and if it sells out or changes price. `
-                  : "Get an email when it's back in stores, sells out, or changes price. "}
-                {WATCH_REFRESH_NOTE}
-              </p>
-              {isHuntBottle(product) ? <ProLink from="product" compact /> : null}
-            </div>
-          }
-        />
-      </div>
+        <div className="space-y-10 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <LocalAnswerCard
+            answer={local}
+            area={area}
+            areas={areas}
+            unit={unit}
+            csc={csc}
+            statewide={{
+              qty: onShelves ? product.store_qty : 0,
+              at: product.last_seen,
+              warehouseQty: product.in_stock ? product.warehouse_qty : null,
+              drawingPrice: !!product.delisted_at && drawingRelease,
+            }}
+            watch={
+              <div className="space-y-2">
+                <WatchButton csc={csc} initialWatched={watched} signedIn={!!user} />
+                <p className="text-[13px] leading-relaxed text-muted-foreground">
+                  {watched
+                    ? `We'll email you when DABS shows it back in stores anywhere in Utah${
+                        homeStores.length > 0
+                          ? `, or back at ${homeStores.map((h) => storeLabel(h.name, h.city).title).join(", ")}`
+                          : ""
+                      }, and if it sells out or changes price. `
+                    : "Get an email when it's back in stores, sells out, or changes price. "}
+                  {WATCH_REFRESH_NOTE}
+                </p>
+                {isHuntBottle(product) ? <ProLink from="product" compact /> : null}
+              </div>
+            }
+          />
 
-      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-12">
-        <section className="space-y-4 lg:order-2" aria-labelledby="where-title">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <h2 id="where-title" className="font-display text-[2rem] leading-none sm:text-4xl">
-              Every store
-            </h2>
-            {storeAsOf && storesFresh ? (
-              <span className="text-[13px] text-muted-foreground">Store counts from {whenLabel(storeAsOf)}</span>
+          <section className="space-y-4" aria-labelledby="where-title">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <h2 id="where-title" className="font-display text-[2rem] leading-none sm:text-4xl">
+                Every store
+              </h2>
+              {storeAsOf && storesFresh ? (
+                <span className="text-[13px] text-muted-foreground">Store counts from {whenLabel(storeAsOf)}</span>
+              ) : null}
+            </div>
+            {/* Offered once: in the card above when its answer needs a fresher check, otherwise here. */}
+            {product.delisted_at || wantsLiveCheck(local) ? null : <CheckDabsButton csc={csc} />}
+            {stores.length === 0 ? (
+              <div className="space-y-2 border-y py-5 text-[15px]">
+                <p>We don&apos;t have store-by-store counts for this bottle yet.</p>
+                <p className="text-muted-foreground">
+                  The{" "}
+                  <a className="text-foreground underline underline-offset-4" href={DABS_LOCATOR_URL} rel="noopener">
+                    official locator
+                  </a>{" "}
+                  lists stores by name.
+                </p>
+              </div>
+            ) : !storesFresh || soldOutSince ? (
+              <div className="space-y-3 border-y py-5 text-[15px]">
+                <p>
+                  {soldOutSince
+                    ? `Our store-by-store counts from ${whenLabel(storeAsOf)} are out of date: DABS has shown none on store shelves statewide since then.`
+                    : `Store-by-store counts were last checked ${whenLabel(storeAsOf)}, too long ago to rely on.`}
+                </p>
+                <p className="text-muted-foreground">
+                  The{" "}
+                  <a className="text-foreground underline underline-offset-4" href={DABS_LOCATOR_URL} rel="noopener">
+                    official locator
+                  </a>{" "}
+                  lists stores by name.
+                </p>
+                <details className="group">
+                  <summary className="cursor-pointer text-sm text-muted-foreground">
+                    Show last known stores ({whenLabel(storeAsOf)})
+                  </summary>
+                  <div className="pt-3 opacity-70">
+                    <StoreAvailability
+                      unit={unit}
+                      homeStores={homeStores}
+                      stores={storeRows}
+                      checkedAt={new Date(storeAsOf!).toISOString()}
+                      statewide={{ qty: product.store_qty, at: new Date(product.last_seen).toISOString() }}
+                      here={area ? { lat: area.lat, lng: area.lng } : null}
+                    />
+                  </div>
+                </details>
+              </div>
+            ) : (
+              <StoreAvailability
+                unit={unit}
+                homeStores={homeStores}
+                stores={storeRows}
+                checkedAt={new Date(storeAsOf!).toISOString()}
+                statewide={{ qty: product.store_qty, at: new Date(product.last_seen).toISOString() }}
+                here={area ? { lat: area.lat, lng: area.lng } : null}
+              />
+            )}
+            {!user ? (
+              <p className="text-sm text-muted-foreground">
+                <Link prefetch={false} href={`/login?next=/product/${csc}`} className="text-foreground underline underline-offset-4">
+                  Sign in
+                </Link>{" "}
+                and pick your store to see it listed first.
+              </p>
+            ) : homeStores.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                <Link prefetch={false} href="/watchlist" className="text-foreground underline underline-offset-4">
+                  Pick your store
+                </Link>{" "}
+                to see it listed first and get &ldquo;back at my store&rdquo; emails.
+              </p>
             ) : null}
-          </div>
-          {/* Offered once: in the card above when its answer needs a fresher check, otherwise here. */}
-          {product.delisted_at || wantsLiveCheck(local) ? null : <CheckDabsButton csc={csc} />}
-          {stores.length === 0 ? (
-            <div className="space-y-2 border-y py-5 text-[15px]">
-              <p>We don&apos;t have store-by-store counts for this bottle yet.</p>
-              <p className="text-muted-foreground">
-                The{" "}
-                <a className="text-foreground underline underline-offset-4" href={DABS_LOCATOR_URL} rel="noopener">
-                  official locator
-                </a>{" "}
-                lists stores by name.
-              </p>
-            </div>
-          ) : !storesFresh || soldOutSince ? (
-            <div className="space-y-3 border-y py-5 text-[15px]">
-              <p>
-                {soldOutSince
-                  ? `Our store-by-store counts from ${whenLabel(storeAsOf)} are out of date: DABS has shown none on store shelves statewide since then.`
-                  : `Store-by-store counts were last checked ${whenLabel(storeAsOf)}, too long ago to rely on.`}
-              </p>
-              <p className="text-muted-foreground">
-                The{" "}
-                <a className="text-foreground underline underline-offset-4" href={DABS_LOCATOR_URL} rel="noopener">
-                  official locator
-                </a>{" "}
-                lists stores by name.
-              </p>
-              <details className="group">
-                <summary className="cursor-pointer text-sm text-muted-foreground">
-                  Show last known stores ({whenLabel(storeAsOf)})
-                </summary>
-                <div className="pt-3 opacity-70">
-                  <StoreAvailability
-                    unit={unit}
-                    homeStores={homeStores}
-                    stores={storeRows}
-                    checkedAt={new Date(storeAsOf!).toISOString()}
-                    statewide={{ qty: product.store_qty, at: new Date(product.last_seen).toISOString() }}
-                    here={area ? { lat: area.lat, lng: area.lng } : null}
-                  />
-                </div>
-              </details>
-            </div>
-          ) : (
-            <StoreAvailability
-              unit={unit}
-              homeStores={homeStores}
-              stores={storeRows}
-              checkedAt={new Date(storeAsOf!).toISOString()}
-              statewide={{ qty: product.store_qty, at: new Date(product.last_seen).toISOString() }}
-              here={area ? { lat: area.lat, lng: area.lng } : null}
-            />
-          )}
-          {!user ? (
-            <p className="text-sm text-muted-foreground">
-              <Link prefetch={false} href={`/login?next=/product/${csc}`} className="text-foreground underline underline-offset-4">
-                Sign in
-              </Link>{" "}
-              and pick your store to see it listed first.
-            </p>
-          ) : homeStores.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              <Link prefetch={false} href="/watchlist" className="text-foreground underline underline-offset-4">
-                Pick your store
-              </Link>{" "}
-              to see it listed first and get &ldquo;back at my store&rdquo; emails.
-            </p>
-          ) : null}
-        </section>
+          </section>
+        </div>
 
         {/* The long reading: what it is, how rare, and its history. */}
-        <div className="space-y-10 lg:order-1">
+        <div className="mt-5 space-y-10 lg:col-start-1 lg:row-start-2 lg:mt-0">
           {about ? (
             <section className="space-y-2" aria-labelledby="bottle-about-title">
               <h2 id="bottle-about-title" className="kicker text-muted-foreground">About this bottle</h2>

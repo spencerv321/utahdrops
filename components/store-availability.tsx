@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Navigation, Phone } from "lucide-react";
-import { checkedAgo, displayName, storeLabel } from "@/lib/format";
+import { checkedAgo, displayName, storeAddress, storeLabel } from "@/lib/format";
 import { canClaimNone, exceedsStatewide, type Statewide } from "@/lib/store-freshness";
 import { milesBetween } from "@/lib/local-availability";
 import { cn } from "@/lib/utils";
@@ -196,7 +196,7 @@ export function StoreAvailability({
                 <p className="truncate text-[13px] text-subtle-foreground">
                   {[
                     s.is_club ? "Licensed businesses only" : null,
-                    s.address,
+                    storeAddress(s.address),
                     s.miles != null ? `${s.miles.toFixed(1)} mi` : null,
                   ]
                     .filter(Boolean)
@@ -285,7 +285,7 @@ function AnswerCard({
             {store.number ? <span className="font-normal text-muted-foreground"> #{store.number}</span> : null}
           </p>
           <p className="text-sm text-muted-foreground">
-            {[row.miles != null ? `${row.miles.toFixed(1)} mi away` : null, row.address].filter(Boolean).join(" · ")}
+            {[row.miles != null ? `${row.miles.toFixed(1)} mi away` : null, storeAddress(row.address)].filter(Boolean).join(" · ")}
           </p>
           <p className="text-sm text-subtle-foreground">Checked {checked}</p>
         </div>

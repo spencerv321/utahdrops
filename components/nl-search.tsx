@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Sparkles } from "lucide-react";
 import { StatusBadge } from "@/components/status-badge";
-import { categoryLabel, checkedAgo, formatPrice, productTitle } from "@/lib/format";
+import { categoryLabel, checkedAgo, formatPrice, displayName, productTitle, storeAddress } from "@/lib/format";
 import type { NlResult } from "@/lib/nl/search";
 
 type State =
@@ -114,7 +114,7 @@ function Answer({ result }: { result: NlResult }) {
                 <span className="ml-1.5 font-normal text-muted-foreground">{group.distance_mi} mi</span>
               </p>
               <p className="mb-2 text-xs text-muted-foreground">
-                {group.address}, {group.city}
+                {[storeAddress(group.address), group.city ? displayName(group.city) : null].filter(Boolean).join(", ")}
                 {group.products.some((p) => p.checked_at)
                   ? ` · counts checked ${checkedAgo(
                       group.products.reduce((old, p) => (p.checked_at && p.checked_at < old ? p.checked_at : old), group.products.find((p) => p.checked_at)!.checked_at!)

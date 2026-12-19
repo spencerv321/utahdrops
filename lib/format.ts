@@ -60,6 +60,23 @@ export function displayName(name: string): string {
     .replace(/\bXo\b/g, "XO");
 }
 
+/** Directions and abbreviations that stay capitalized in a store address. */
+const ADDRESS_UPPER = new Set(["N", "S", "E", "W", "NE", "NW", "SE", "SW", "PO", "US", "SR", "UT"]);
+
+/**
+ * DABS store addresses are mostly ALL CAPS ("433 N MAIN ST"), a few mixed case.
+ * Show caps ones in title case ("433 N Main St"), keeping directions, "PO" and
+ * ordinals readable ("6TH" -> "6th"). Mixed-case input is already written by
+ * a person, so it's left alone.
+ */
+export function storeAddress(address: string | null | undefined): string {
+  const a = (address ?? "").replace(/\s+/g, " ").trim();
+  if (!a || /[a-z]/.test(a)) return a;
+  return a.replace(/[A-Z0-9']+/g, (w) =>
+    ADDRESS_UPPER.has(w) ? w : /^\d/.test(w) ? w.toLowerCase() : w[0] + w.slice(1).toLowerCase(),
+  );
+}
+
 /**
  * DABS store names look like "STATE STORE # 12" with the city in its own
  * column (older rows: "STORE 41 BOUNTIFUL"). People know stores by place, so
