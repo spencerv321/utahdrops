@@ -122,5 +122,29 @@ export async function proReport(sql: Sql) {
            count(distinct visitor_id)::int as visitors, count(distinct user_id)::int as signed_in_accounts
     from page_events where created_at > now() - interval '56 days' group by 1 order by 1`);
 
+  // The /pro fake door (lib/pro.ts). Page views by ?from= aren't kept
+  // (page_events stores the path only), so sources come from the clicks
+  // that led there and from the taps and saves on the page.
+  show("Pro fake door: /pro page views by week (page_events)", await sql`
+    select date_trunc('week', created_at at time zone 'America/Denver')::date::text as week,
+           count(*)::int as views, count(distinct visitor_id)::int as visitors,
+           count(distinct user_id)::int as signed_in
+    from page_events where path = '/pro' group by 1 order by 1`);
+  show("Pro fake door: entry clicks, price taps and saves by source (discover_events surface pro)", await sql`
+    select view as source,
+           count(*) filter (where kind = 'click')::int as entry_clicks,
+           count(*) filter (where kind = 'pro_tap')::int as price_taps,
+           count(distinct coalesce(visitor_id, user_id::text)) filter (where kind = 'pro_tap')::int as tappers,
+           count(*) filter (where kind = 'pro_submit')::int as saves
+    from discover_events where surface = 'pro' group by 1 order by 1`);
+  show("Pro fake door: people who said they'd pay (pro_interest; test/admin rows apart)", await sql`
+    select is_test, plan, count(*)::int as people,
+           count(*) filter (where user_id is not null)::int as with_account,
+           count(*) filter (where created_at > now() - interval '7 days')::int as last_7d
+    from pro_interest group by 1, 2 order by 1, 2`);
+  show("Pro fake door: features they'd use (real rows only)", await sql`
+    select f as feature, count(*)::int as people
+    from pro_interest, unnest(features) f where not is_test group by 1 order by 2 desc`);
+
   return sql.end();
 }

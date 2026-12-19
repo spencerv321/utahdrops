@@ -8,6 +8,7 @@ import { AlertPrefs } from "@/components/alert-prefs";
 import { HomeStores, type StoreOption } from "@/components/home-stores";
 import { WATCH_REFRESH_NOTE } from "@/lib/config";
 import type { ProductRow } from "@/lib/queries";
+import { ProLink } from "@/components/pro-link";
 
 export const dynamic = "force-dynamic";
 
@@ -92,6 +93,8 @@ export default async function WatchlistPage({
       </section>
 
       <HomeStores stores={storeOptions} selected={homeRows.map((r) => r.store_id)} />
+
+      {rows.length > 0 ? <ProLink from="watchlist" /> : null}
 
       <section className="space-y-3" aria-labelledby="alerts-title">
         <h2 id="alerts-title" className="font-display text-[2rem] leading-none sm:text-4xl">

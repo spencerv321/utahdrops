@@ -7,6 +7,19 @@ store-by-store several times a day; all scheduled workflows are enabled and gree
 `/api/health` is green. On Oct 9 the catalog guard rejected one partial DABS pass
 (386 in-stock products at 0), as designed; the next pass was normal.
 
+## Pro fake door (2026-12-19)
+- `/pro` describes a bourbon-hunter tier ($29/yr or $4/mo) that isn't built:
+  store restock history, up to 10 stores, whole-line watches, allocated list
+  sorted per person, drawing reminders. Says plainly it isn't open and nothing
+  is charged. Not indexed. Config and copy: `lib/pro.ts`.
+- Links in: watchlist (card, when you watch something), store picker once at
+  3 stores, and bourbon/rye/allocated product pages (one quiet line).
+- Results: `report.yml` → `pro` (page views, entry clicks, price taps, saves,
+  features picked). Saves go to `pro_interest`; never email that list
+  without the owner's approval.
+- Why bourbon: the 2026-12-19 `pro` report showed ~8 accounts with 11+ watches
+  holding 2/3 of all watches, nearly all allocated bourbon.
+
 ## Town & maker-type pages (SEO, 2026-12-19)
 - `/bars/<town>` for every city with ≥ 3 licenses (`MIN_TOWN_LICENSES`; 44 towns
   per `report.yml` → `bartowns`). Same license data and house-rule claims as

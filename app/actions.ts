@@ -9,9 +9,10 @@ import { MAX_HOME_STORES, MAX_WATCHLIST, SITE_URL } from "@/lib/config";
 import { createWatchIntent } from "@/lib/watch-intent";
 import { clientIp, withinLimit } from "@/lib/rate-limit";
 import { recordDiscoverEvent } from "@/lib/discover-events";
-import { isTestEmail } from "@/lib/admin";
+import { isTestEmail, isUntracked } from "@/lib/admin";
 import { createOptInToken, optInSecret } from "@/lib/alert-optin";
 import { safePath } from "@/lib/auth-next";
+import { PRO_FEATURE_IDS, PRO_PLANS, PRO_SOURCES } from "@/lib/pro";
 
 const currentUser = getCurrentUser;
 
@@ -182,6 +183,48 @@ export async function setHomeStores(storeIds: number[]) {
   });
   revalidatePath("/watchlist");
   return { ok: true };
+}
+
+const ProInterest = z.object({
+  plan: z.enum(PRO_PLANS),
+  features: z.array(z.enum(PRO_FEATURE_IDS)).max(PRO_FEATURE_IDS.length),
+  email: z.string().trim().toLowerCase().email().max(254).optional(),
+  source: z.enum(PRO_SOURCES),
+  visitorId: z.string().regex(/^[\w-]{8,64}$/).nullish(),
+});
+
+/**
+ * Pro fake door (/pro): someone said they'd pay. Saves (or updates) one row
+ * per person: the account's email when signed in, else the one typed. Nothing
+ * is charged and nothing is emailed. Test addresses and admins are saved but
+ * marked, and not counted as events.
+ */
+export async function registerProInterest(input: {
+  plan: string;
+  features: string[];
+  email?: string;
+  source: string;
+  visitorId?: string | null;
+}) {
+  const parsed = ProInterest.safeParse({ ...input, features: [...new Set(input.features)] });
+  if (!parsed.success) return { ok: false as const, error: "Enter a valid email address." };
+  const { plan, features, source, visitorId } = parsed.data;
+  const user = await currentUser();
+  const email = user?.email?.toLowerCase() ?? parsed.data.email;
+  if (!email) return { ok: false as const, error: "Enter a valid email address." };
+  const ip = clientIp(await headers());
+  if (!(await withinLimit(`pro-interest-ip:${ip}`, 10, 3600))) {
+    return { ok: false as const, error: "Too many tries. Try again in an hour." };
+  }
+  const test = isUntracked(user ?? { email });
+  await sql`
+    insert into pro_interest (user_id, email, plan, features, source, visitor_id, is_test)
+    values (${user?.id ?? null}, ${email}, ${plan}, ${features}, ${source}, ${visitorId ?? null}, ${test})
+    on conflict (lower(email)) do update set
+      user_id = coalesce(excluded.user_id, pro_interest.user_id),
+      plan = excluded.plan, features = excluded.features, updated_at = now()`;
+  if (!test) await recordDiscoverEvent("pro_submit", `pro:${source}`, { visitorId, user });
+  return { ok: true as const, email };
 }
 
 export async function signOut() {

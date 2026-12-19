@@ -12,7 +12,8 @@ import { parseYearSource } from "@/lib/year-in-bottles-paths";
  * product page's Watch button ("product:page"), and share buttons
  * ("share:product" | "share:discover" | "share:holidays" | "share:year[-<card>]"),
  * Year in Bottles ("year:<action>", lib/year-in-bottles-paths.ts), and the holiday
- * shelf ("holiday:home" | "holiday:guide" | "holiday:<group>").
+ * shelf ("holiday:home" | "holiday:guide" | "holiday:<group>"), and the Pro
+ * fake door ("pro:<where they came from>", lib/pro.ts).
  */
 export function parseAttribution(v: unknown): { surface: string; view: string } | null {
   const d = parseSource(v);
@@ -26,7 +27,8 @@ export function parseAttribution(v: unknown): { surface: string; view: string } 
     v.match(/^(taste):(typed|guided|followup)$/) ??
     v.match(/^(search):(exact|rough|browse)$/) ??
     v.match(/^(product):(page)$/) ??
-    v.match(/^(share):(product|discover|holidays|year(?:-[a-z0-9-]{1,30})?)$/);
+    v.match(/^(share):(product|discover|holidays|year(?:-[a-z0-9-]{1,30})?)$/) ??
+    v.match(/^(pro):(watchlist|stores|product|direct)$/);
   return m ? { surface: m[1], view: m[2] } : null;
 }
 
@@ -40,7 +42,9 @@ export type DiscoverEventKind =
   | "useful_no"
   | "share_tap"
   | "share_native"
-  | "share_copy";
+  | "share_copy"
+  | "pro_tap"
+  | "pro_submit";
 
 /** Search context on search events: 1-based rank of a clicked result, total matches, the words. */
 export interface SearchContext {
