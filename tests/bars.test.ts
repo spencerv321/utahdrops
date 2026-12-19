@@ -22,3 +22,18 @@ test("every group's license types exist in DABS's list, spelled exactly", () => 
     for (const t of g.types) assert.ok(csv.includes(`,${t},`) || csv.includes(`,"${t}",`), `type not in snapshot: ${t}`);
   }
 });
+
+test("town slugs and which towns get a page", async () => {
+  const { townSlug, barTowns, MIN_TOWN_LICENSES } = await import("../lib/bars");
+  assert.equal(townSlug("St. George"), "st-george");
+  assert.equal(townSlug("Salt Lake City"), "salt-lake-city");
+  assert.equal(townSlug("Marriott-Slaterville"), "marriott-slaterville");
+  const rows = [
+    ...Array.from({ length: MIN_TOWN_LICENSES }, (_, i) => ({ city: "Park City", county: i ? "Summit County" : "Wasatch County" })),
+    { city: "Moab", county: "Grand County" },
+    { city: null, county: "Grand County" },
+  ];
+  const towns = barTowns(rows);
+  assert.deepEqual(towns.map((t) => t.slug), ["park-city"]);
+  assert.deepEqual(towns[0].counties, ["Wasatch County", "Summit County"]);
+});

@@ -20,11 +20,13 @@ import {
   citiesLabel,
   getMaker,
   hasCatalogLink,
+  kindFromSlug,
   kindsLabel,
   makerPath,
   type Maker,
 } from "@/lib/makers";
 import { getMakerProducts } from "@/lib/maker-products";
+import { MakerKindPage, makerKindMetadata } from "@/components/maker-kind-page";
 import { getAreaOptions, getPageArea } from "@/lib/area-server";
 import { NEARBY_MILES, nearLabel } from "@/lib/area";
 import { getNearby, getWatchedSet } from "@/lib/queries";
@@ -44,7 +46,11 @@ const SCHEMA_TYPE: Record<string, string> = {
 };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const maker = getMaker((await params).slug);
+  const { slug } = await params;
+  // /makers/breweries etc.: a page per maker type, in this same route.
+  const kind = kindFromSlug(slug);
+  if (kind) return makerKindMetadata(kind);
+  const maker = getMaker(slug);
   if (!maker) return { title: "Not found" };
   const title = `${maker.name}: ${kindsLabel(maker.kinds)} in ${citiesLabel(maker)}, Utah`;
   const description = `${maker.summary.t} What they make, visiting, bottles to go, what locals say, and their bottles in Utah state liquor stores.`;
@@ -59,6 +65,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function MakerPage({ params, searchParams }: Props) {
   const [{ slug }, sp] = await Promise.all([params, searchParams]);
+  const kind = kindFromSlug(slug);
+  if (kind) return <MakerKindPage kind={kind} />;
   const maker = getMaker(slug);
   if (!maker) notFound();
 

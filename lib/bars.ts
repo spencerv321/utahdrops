@@ -99,9 +99,44 @@ export function groupOfType(type: string): BarGroup | undefined {
   return BAR_GROUPS.find((g) => g.types.includes(type));
 }
 
-/** Every source the page cites, in first-cited order (footnote numbers). */
-export function barSources(): { id: BarSourceId; source: Source }[] {
+/** Every source a page cites (for these groups' rules), in first-cited order (footnote numbers). */
+export function barSources(groups: BarGroup[] = BAR_GROUPS): { id: BarSourceId; source: Source }[] {
   const ids: BarSourceId[] = ["licenseeList"];
-  for (const g of BAR_GROUPS) for (const r of g.rules) for (const id of r.s) if (!ids.includes(id)) ids.push(id);
+  for (const g of groups) for (const r of g.rules) for (const id of r.s) if (!ids.includes(id)) ids.push(id);
   return ids.map((id) => ({ id, source: BAR_SOURCES[id] }));
+}
+
+/**
+ * Town pages (/bars/<town>): one per town with at least MIN_TOWN_LICENSES bar
+ * licenses, so we don't publish near-empty pages. Towns come from the
+ * Licensee List's city column; a town can span counties (Park City).
+ */
+export const MIN_TOWN_LICENSES = 3;
+
+/** "St. George" → "st-george", "Marriott-Slaterville" → "marriott-slaterville". */
+export function townSlug(city: string): string {
+  return city
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/['’.]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+export const barTownPath = (slug: string) => `${BARS_PATH}/${slug}`;
+
+export type BarTown = { city: string; slug: string; counties: string[]; n: number };
+
+/** Towns with a page, most licenses first. */
+export function barTowns(rows: { city: string | null; county: string | null }[]): BarTown[] {
+  const by = new Map<string, BarTown>();
+  for (const r of rows) {
+    if (!r.city) continue;
+    const slug = townSlug(r.city);
+    const t = by.get(slug) ?? { city: r.city, slug, counties: [], n: 0 };
+    t.n++;
+    if (r.county && !t.counties.includes(r.county)) t.counties.push(r.county);
+    by.set(slug, t);
+  }
+  return [...by.values()].filter((t) => t.n >= MIN_TOWN_LICENSES).sort((a, b) => b.n - a.n || a.city.localeCompare(b.city));
 }

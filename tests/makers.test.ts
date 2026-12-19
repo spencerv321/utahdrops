@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { KIND_ORDER, MAKERS, MAKERS_CHECKED, MAKER_SOURCES, citedSources, makerForProduct, regionOf, sourceFor } from "../lib/makers";
+import { KIND_ORDER, KIND_SLUG, MAKERS, MAKERS_CHECKED, MAKER_SOURCES, citedSources, makerForProduct, regionOf, sourceFor } from "../lib/makers";
 import { vendorCode } from "../lib/dabs/xlsx";
 
 // Makers rule (same as Utah 101): every fact comes from a listed source, no
@@ -24,6 +24,8 @@ test("every DABS Proudly Utah listing has a page (83 listings, October 2026)", (
 test("slugs are unique and URL-safe; every maker has a region and a place", () => {
   const slugs = MAKERS.map((m) => m.slug);
   assert.equal(new Set(slugs).size, slugs.length);
+  // /makers/breweries etc. are type pages in the same route.
+  for (const k of KIND_ORDER) assert.ok(!slugs.includes(KIND_SLUG[k]), `maker slug collides with type page ${KIND_SLUG[k]}`);
   for (const m of MAKERS) {
     assert.match(m.slug, /^[a-z0-9]+(-[a-z0-9]+)*$/);
     assert.ok(m.places.length > 0, `${m.slug} has no place`);
