@@ -570,6 +570,42 @@ async function main() {
       from scrape_runs where job = 'digest' and started_at > now() - interval '7 days'`);
     return sql.end();
   }
+  if (process.argv[2] === "dbsize") {
+    // How big is the database and how fast is it growing? Sizes and row counts only.
+    const show = (title: string, rows: unknown) => console.log(`\n## ${title}\n${JSON.stringify(rows, null, 1)}`);
+    show("database", await sql`
+      select pg_size_pretty(pg_database_size(current_database())) as size,
+             pg_database_size(current_database())::bigint as bytes`);
+    show("largest tables (table + indexes + toast)", await sql`
+      select relname as table, n_live_tup::bigint as rows, n_dead_tup::bigint as dead_rows,
+             pg_size_pretty(pg_total_relation_size(relid)) as total,
+             pg_size_pretty(pg_indexes_size(relid)) as indexes,
+             pg_total_relation_size(relid)::bigint as bytes
+      from pg_stat_user_tables order by pg_total_relation_size(relid) desc limit 15`);
+    show("largest indexes and how often they're used (scans since stats reset)", await sql`
+      select s.relname as table, s.indexrelname as index, pg_size_pretty(pg_relation_size(s.indexrelid)) as size,
+             s.idx_scan::bigint as scans, i.indisunique as is_unique
+      from pg_stat_user_indexes s join pg_index i on i.indexrelid = s.indexrelid
+      order by pg_relation_size(s.indexrelid) desc limit 15`);
+    show("stats reset", await sql`select stats_reset from pg_stat_database where datname = current_database()`);
+    // History tables: rows added per month, oldest row, to project growth.
+    const hist: [string, string][] = [
+      ["inventory_snapshots", "scraped_at"], ["store_inventory", "scraped_at"], ["inventory_events", "created_at"],
+      ["page_events", "created_at"], ["store_checks", "created_at"], ["discover_events", "created_at"],
+      ["scrape_runs", "started_at"], ["taste_events", "created_at"],
+    ];
+    for (const [t, col] of hist) {
+      try {
+        show(`${t}: rows per month`, await sql`
+          select date_trunc('month', ${sql(col)})::date as month, count(*)::bigint as rows
+          from ${sql(t)} where ${sql(col)} > now() - interval '7 months'
+          group by 1 order by 1`);
+      } catch (e) {
+        console.log(`\n## ${t}: ${(e as Error).message}`);
+      }
+    }
+    return sql.end();
+  }
   if (process.argv[2] === "slow") {
     const rows = await sql`
       select calls, round(max_exec_time)::int as max_ms, round(mean_exec_time::numeric, 1) as mean_ms,

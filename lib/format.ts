@@ -1,4 +1,5 @@
 import { STATUS_INFO } from "@/lib/config";
+import { expandBottleName } from "@/lib/bottle-names";
 
 export function formatPrice(price: string | number | null | undefined): string {
   if (price == null || price === "") return "—";
@@ -46,12 +47,14 @@ export function displayName(name: string): string {
   return name
     .toLowerCase()
     // Capitalize word starts, but not after an apostrophe ("Maker's", not "Maker'S")
-    .replace(/(^|[^a-z0-9'’])([a-z])/g, (_, pre, c) => pre + c.toUpperCase())
+    // (letters include accented ones: "São Paulo", not "SãO Paulo")
+    .replace(/(^|[^\p{L}\p{N}'’])(\p{Ll})/gu, (_, pre, c) => pre + c.toUpperCase())
     // …except name prefixes like D'Usse, O'Neil
     .replace(/(^|[^A-Za-z])([DO])(['’])([a-z])/g, (_, pre, l, q, c) => pre + l + q + c.toUpperCase())
     .replace(/\b(\d+)\s?Ml\b/gi, "$1ml")
     .replace(/\b(\d+(?:\.\d+)?)\s?l\b/gi, "$1L")
     .replace(/\b(Ipa|Dipa|Rtd|Esb|Nv)\b/g, (w) => w.toUpperCase())
+    .replace(/\b(Ii|Iii|Iv)\b/g, (w) => w.toUpperCase())
     .replace(/\bDble\b/g, "Double")
     .replace(/\bVsop\b/g, "VSOP")
     .replace(/\bXo\b/g, "XO");
@@ -74,8 +77,9 @@ export function storeLabel(name: string, city?: string | null): { title: string;
 /**
  * Consumer-facing bottle name. DABS appends the size ("… 750ml", sometimes cut
  * off at 40 characters as "… 750m" or "… 75"); when we have the size as data,
- * drop that suffix and show the size separately. Nothing else is rewritten:
- * abbreviations and truncations stay as DABS wrote them.
+ * drop that suffix and show the size separately. Clear abbreviations are
+ * expanded ("Sngl Brrl" → "Single Barrel", lib/bottle-names.ts); truncations
+ * stay as DABS wrote them.
  */
 export function productTitle(name: string | null, sizeMl?: number | null): string {
   let n = (name ?? "").trim();
@@ -83,7 +87,8 @@ export function productTitle(name: string | null, sizeMl?: number | null): strin
     const size = String(sizeMl >= 1000 && sizeMl % 1000 === 0 ? sizeMl / 1000 : sizeMl);
     const units = "(?:ml|m|l|ltr|liter)?";
     // full or truncated size at the end, e.g. "750ml", "750 ml", "1.75L", "750m", "75"
-    const full = new RegExp(`\\s*\\b(?:${sizeMl}|${size}|${(sizeMl / 1000).toString()})\\s?${units}\\.?$`, "i");
+    // No word boundary needed in front: DABS often glues the size on ("Semillon750ml").
+    const full = new RegExp(`\\s*(?<![\\d.])(?:${sizeMl}|${size}|${(sizeMl / 1000).toString()})\\s?${units}\\.?$`, "i");
     const partial = new RegExp(`\\s+(\\d{1,4})\\s?(?:ml|m)?$`, "i");
     if (full.test(n)) n = n.replace(full, "");
     else {
@@ -91,7 +96,7 @@ export function productTitle(name: string | null, sizeMl?: number | null): strin
       if (m && String(sizeMl).startsWith(m[1]) && n.length >= 38) n = n.replace(partial, "");
     }
   }
-  return displayName(n).replace(/\s{2,}/g, " ").trim();
+  return expandBottleName(displayName(n)).replace(/\s{2,}/g, " ").trim();
 }
 
 // DABS groups that read better in plain words for newcomers.

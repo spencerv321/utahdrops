@@ -26,7 +26,6 @@ import { localAnswer, wantsLiveCheck } from "@/lib/local-availability";
 import { getArea, getAreaOptions } from "@/lib/area-server";
 import {
   categoryLabel,
-  displayName,
   formatAsOf,
   formatPrice,
   formatQty,
@@ -137,7 +136,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Product",
-    name: displayName(product.name),
+    name: productTitle(product.name, product.size_ml),
     sku: product.csc,
     category: product.category ?? undefined,
     description: about?.text,

@@ -3,6 +3,7 @@ import { escapeHtml, PermanentEmailError, sendEmail } from "@/lib/email";
 import { SITE_NAME, SITE_URL, STATUS_LABELS } from "@/lib/config";
 import { withRun } from "./run";
 import { postalAddress } from "@/lib/alert-optin";
+import { productTitle, sizeLabel } from "@/lib/format";
 
 interface MatchRow {
   user_id: string;
@@ -10,6 +11,7 @@ interface MatchRow {
   event_id: number;
   csc: string;
   name: string;
+  size_ml: number | null;
   event_type: string;
   detail: Record<string, unknown>;
   created_at: Date;
@@ -57,7 +59,7 @@ export async function runDigestJob() {
     // restock that has since sold out, a sell-out that has since come back, a
     // store restock the latest check of that store no longer shows.
     const matches = await sql<MatchRow[]>`
-      select w.user_id, u.email, e.id as event_id, e.csc, p.name, e.event_type, e.detail, e.created_at,
+      select w.user_id, u.email, e.id as event_id, e.csc, p.name, p.size_ml, e.event_type, e.detail, e.created_at,
              sc.qty as store_qty_now, sc.scraped_at as store_checked_at
       from inventory_events e
       join products p using (csc)
@@ -226,7 +228,7 @@ function digestHtml(rows: MatchRow[]): string {
         default:
           line = `<strong>${escapeHtml(r.event_type)}</strong>`;
       }
-      return `<li style="margin-bottom:8px"><a href="${SITE_URL}/product/${encodeURIComponent(r.csc)}?${UTM}">${escapeHtml(r.name)}</a><br/>${line}</li>`;
+      return `<li style="margin-bottom:8px"><a href="${SITE_URL}/product/${encodeURIComponent(r.csc)}?${UTM}">${escapeHtml(`${productTitle(r.name, r.size_ml)} ${sizeLabel(r.size_ml)}`.trim())}</a><br/>${line}</li>`;
     })
     .join("");
   const more =
